@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="en-US">
+  <String Id="WelcomeDlgDescription" Value="Install or update [ProductName] on this computer. Click Next to continue." />
+  <String Id="VerifyReadyDlgInstallTitle" Value="{\WixUI_Font_Title}Install or Update [ProductName]" />
+  <String Id="VerifyReadyDlgInstallText" Value="Click Install to install or update [ProductName]. Click Back to change settings, or Cancel to exit." />
+</WixLocalization>

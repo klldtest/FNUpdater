@@ -1,0 +1,31 @@
+# .NET / WPF build output
+bin/
+obj/
+src/FNUpdater.App/bin/
+src/FNUpdater.App/obj/
+App/
+*.pdb
+*.user
+*.suo
+
+# Rust build output
+src/fn-engine/target/
+native/
+
+# Installer staging & build outputs
+installer/stage/
+dist/
+*.msi
+*.wixpdb
+
+# Local certificates / keys (never commit private keys)
+*.pfx
+*.p12
+*.key
+installer/FNUpdater_Dev.cer
+
+# OS / editor noise
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini
