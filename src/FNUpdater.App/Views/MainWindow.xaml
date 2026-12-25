@@ -1,0 +1,986 @@
+<ui:FluentWindow x:Class="FNUpdater.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="FNUpdater - Fortnite"
+                 Width="1220" Height="740" MinWidth="1040" MinHeight="650"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 WindowCornerPreference="Round"
+                 Background="{StaticResource SidebarBgBrush}"
+                 Foreground="{StaticResource TextBodyBrush}"
+                 FontFamily="{StaticResource UiFont}"
+                 PreviewKeyDown="Window_PreviewKeyDown"
+                 Closing="Window_Closing">
+
+    <Grid Background="{StaticResource SidebarBgBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="216" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Background="#121212">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="64" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Background="Transparent"
+                      MouseLeftButtonDown="TitleDrag_MouseLeftButtonDown">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="22,0,16,0"
+                                IsHitTestVisible="False">
+                        <Image Source="pack://application:,,,/Assets/logo.png"
+                               Width="24" Height="24" Margin="0,0,10,0"
+                               VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                        <TextBlock Text="FNUpdater" FontFamily="{StaticResource DisplayFont}"
+                                   FontSize="15.5" FontWeight="SemiBold"
+                                   Foreground="White" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel x:Name="NavItemsPanel" Grid.Row="1" Margin="0,4,0,0">
+                    <RadioButton x:Name="TabHome" Style="{StaticResource SidebarTabStyle}" IsChecked="True"
+                                 GroupName="Nav" ToolTip="Home (Ctrl+1)" Checked="NavTab_Checked">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:SymbolIcon Symbol="Home24" FontSize="18" VerticalAlignment="Center" Margin="0,0,13,0" />
+                            <TextBlock Text="Home" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="TabComponents" Style="{StaticResource SidebarTabStyle}"
+                                 GroupName="Nav" ToolTip="Packs (Ctrl+2)" Checked="NavTab_Checked">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:SymbolIcon Symbol="Apps24" FontSize="18" VerticalAlignment="Center" Margin="0,0,13,0" />
+                            <TextBlock Text="Packs" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="TabFiles" Style="{StaticResource SidebarTabStyle}"
+                                 GroupName="Nav" ToolTip="Files (Ctrl+3)" Checked="NavTab_Checked">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:SymbolIcon Symbol="Document24" FontSize="18" VerticalAlignment="Center" Margin="0,0,13,0" />
+                            <TextBlock Text="Files" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="TabTags" Style="{StaticResource SidebarTabStyle}"
+                                 GroupName="Nav" ToolTip="Tags (Ctrl+4)" Checked="NavTab_Checked">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:SymbolIcon Symbol="Tag24" FontSize="18" VerticalAlignment="Center" Margin="0,0,13,0" />
+                            <TextBlock Text="Tags" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="TabConsole" Style="{StaticResource SidebarTabStyle}"
+                                 GroupName="Nav" ToolTip="Logs (Ctrl+5)" Checked="NavTab_Checked">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:SymbolIcon Symbol="WindowConsole20" FontSize="18" VerticalAlignment="Center" Margin="0,0,13,0" />
+                            <TextBlock Text="Logs" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                </StackPanel>
+
+                <Button x:Name="BtnDownloadsDrawer" Grid.Row="4" Style="{StaticResource SidebarDownloadsBtn}"
+                        Click="BtnDownloadsDrawer_Click" ToolTip="Downloads and activity">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0" Margin="0,0,11,0" VerticalAlignment="Center">
+                            <Border Width="30" Height="30" CornerRadius="15" Background="#1E1E1E">
+                                <ui:SymbolIcon Symbol="ArrowDownload20" FontSize="14"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Ellipse x:Name="DownloadsActiveDot" Width="8" Height="8"
+                                     Fill="{StaticResource CtaPrimaryBrush}"
+                                     Stroke="#121212" StrokeThickness="1.5"
+                                     HorizontalAlignment="Right" VerticalAlignment="Top"
+                                     Margin="0,-1,-1,0" Visibility="Collapsed" />
+                        </Grid>
+                        <TextBlock Grid.Column="1" Text="Downloads" VerticalAlignment="Center" />
+                        <TextBlock x:Name="TxtDownloadsBtnSub" Grid.Column="2" Text=""
+                                   FontSize="11.5" FontWeight="SemiBold"
+                                   Foreground="{StaticResource WarningAmberBrush}"
+                                   VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                    </Grid>
+                </Button>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Column="1" Background="{StaticResource StageLayerBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="64" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="138" />
+                </Grid.ColumnDefinitions>
+
+                <Grid Grid.Column="0" Background="Transparent"
+                      MouseLeftButtonDown="TitleDrag_MouseLeftButtonDown">
+                    <TextBlock x:Name="TxtBreadcrumb" Text="" FontSize="16" FontWeight="SemiBold"
+                               Foreground="#F3F3F5" VerticalAlignment="Center" Margin="24,0,0,0"
+                               IsHitTestVisible="False" />
+                </Grid>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="0,0,12,0"
+                            Panel.ZIndex="20" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button x:Name="BtnTopSettings" Style="{StaticResource HeaderCircleBtn}"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings"
+                            Click="BtnSettings_Click">
+                        <ui:SymbolIcon Symbol="Settings20" FontSize="14" />
+                    </Button>
+                    <Border Width="1" Height="18" Background="#262626" Margin="12,0" VerticalAlignment="Center" />
+                    <Button x:Name="BtnAvatar" Width="34" Height="34" Padding="0"
+                            Background="Transparent" BorderThickness="0" Cursor="Hand"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            FocusVisualStyle="{x:Null}"
+                            ToolTip="Epic Account" AutomationProperties.Name="Epic Account"
+                            Click="BtnAvatar_Click">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Grid Width="34" Height="34" Background="Transparent">
+                                    <Border x:Name="AvatarCircle" Width="32" Height="32" CornerRadius="16"
+                                            Background="#222222" BorderBrush="#303030"
+                                            BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Grid>
+                                            <TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=AvatarInitialsText, FallbackValue=?}"
+                                                       FontSize="11.5" FontWeight="SemiBold" Foreground="White"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=AvatarImageVisibility}" Value="Visible">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <Ellipse Width="30" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                     Visibility="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=AvatarImageVisibility}">
+                                                <Ellipse.Fill>
+                                                    <ImageBrush ImageSource="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=AvatarImageSource}"
+                                                                Stretch="UniformToFill" />
+                                                </Ellipse.Fill>
+                                            </Ellipse>
+                                        </Grid>
+                                    </Border>
+                                    <Ellipse Width="9" Height="9"
+                                             HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                             Fill="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=AvatarStatusBrush}"
+                                             Stroke="#121212" StrokeThickness="1.8"
+                                             IsHitTestVisible="False" />
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="AvatarCircle" Property="Background" Value="#2C2C2C" />
+                                        <Setter TargetName="AvatarCircle" Property="BorderBrush" Value="#55FFFFFF" />
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="AvatarCircle" Property="Background" Value="#1C1C1C" />
+                                    </Trigger>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Opacity" Value="0.5" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </StackPanel>
+
+                <ui:TitleBar x:Name="RootTitleBar" Grid.Column="2" Height="44" VerticalAlignment="Top"
+                             ShowMinimize="True" ShowMaximize="True" ShowClose="True"
+                             Background="Transparent" />
+            </Grid>
+
+            <Border Grid.Row="1" Background="Transparent" ClipToBounds="True">
+                <Grid>
+                    <ProgressBar x:Name="StageLoadBar" Height="2" VerticalAlignment="Top"
+                                 IsIndeterminate="True" Visibility="Collapsed" Panel.ZIndex="35"
+                                 Background="Transparent" Foreground="{StaticResource CtaPrimaryBrush}"
+                                 BorderThickness="0" IsHitTestVisible="False" />
+
+                    <Grid x:Name="ViewHome" Visibility="Visible" Margin="10,0,22,22">
+                        <Grid.RenderTransform>
+                            <TranslateTransform Y="0" />
+                        </Grid.RenderTransform>
+                        <Border x:Name="HeroCard" CornerRadius="14"
+                                ClipToBounds="True" Background="#141414"
+                                SizeChanged="HeroCard_SizeChanged">
+                            <Grid x:Name="HeroClipHost">
+                                <Grid.Clip>
+                                    <RectangleGeometry x:Name="HeroClip" RadiusX="14" RadiusY="14" />
+                                </Grid.Clip>
+
+                                <Image x:Name="HeroImg" Stretch="UniformToFill"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+
+                                <Border IsHitTestVisible="False">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,1" EndPoint="0.72,0.12">
+                                            <GradientStop Color="#F20F0F12" Offset="0.0" />
+                                            <GradientStop Color="#C40F0F12" Offset="0.34" />
+                                            <GradientStop Color="#440F0F12" Offset="0.65" />
+                                            <GradientStop Color="#000F0F12" Offset="1.0" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+
+                                <Border x:Name="HeroGlassCard" Width="380" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                        Margin="38,0,0,34" Background="Transparent">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="HeroGlassY" Y="0" />
+                                    </Border.RenderTransform>
+                                    <StackPanel>
+                                        <Border Background="#99121214" CornerRadius="5" Padding="9,4"
+                                                HorizontalAlignment="Left" Margin="0,0,0,10">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse x:Name="HeroStatusDot" Width="7" Height="7"
+                                                         Fill="{StaticResource TextMutedBrush}"
+                                                         VerticalAlignment="Center" Margin="0,0,7,0" />
+                                                <TextBlock x:Name="TxtHeroStatus" Text="CONNECTING"
+                                                           FontSize="11" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource TextMutedBrush}" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <TextBlock Text="Fortnite" FontFamily="{StaticResource DisplayFont}"
+                                                   FontSize="42" FontWeight="Bold"
+                                                   Foreground="White" Margin="0,0,0,4" />
+                                        <TextBlock x:Name="TxtHeroSub"
+                                                   Text="Checking installation..."
+                                                   FontSize="13" Foreground="#D4D6DE" LineHeight="19"
+                                                   TextWrapping="Wrap" Margin="0,0,0,18" />
+
+                                        <Grid Width="292" Height="48" HorizontalAlignment="Left">
+                                            <Grid x:Name="HeroIdleCta">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="48" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button x:Name="BtnPrimary" Grid.Column="0"
+                                                        Content="CHECK NOW" Style="{StaticResource LaunchCtaStyle}"
+                                                        Click="BtnPrimary_Click" />
+                                                <Button x:Name="BtnPrimaryGear" Grid.Column="1"
+                                                        Style="{StaticResource LaunchGearStyle}"
+                                                        ToolTip="Options" AutomationProperties.Name="Options"
+                                                        Click="BtnPrimaryGear_Click">
+                                                    <ui:SymbolIcon x:Name="BtnPrimaryGearIcon" Symbol="Settings20" FontSize="17"
+                                                                   Foreground="{StaticResource CtaInkBrush}" />
+                                                    <Button.ContextMenu>
+                                                        <ContextMenu x:Name="LaunchGearMenu">
+                                                            <MenuItem x:Name="GearLaunch" Header="Launch" Click="MenuLaunch_Click" />
+                                                            <MenuItem x:Name="GearVerify" Header="Verify" Click="MenuVerifyUpdate_Click" />
+                                                            <MenuItem x:Name="GearCheck" Header="Check for updates" Click="BtnCheck_Click" />
+                                                            <Separator />
+                                                            <MenuItem Header="Manage" Click="GoComponents_Click" />
+                                                            <MenuItem Header="Browse files" Click="GoFiles_Click" />
+                                                            <MenuItem Header="Open folder" Click="MenuOpenInstall_Click" />
+                                                            <Separator />
+                                                            <MenuItem x:Name="GearClean" Header="Clean extras" Style="{StaticResource DangerMenuItemStyle}" Click="MenuClean_Click" />
+                                                            <MenuItem Header="Settings" Click="BtnSettings_Click" />
+                                                            <Separator />
+                                                            <MenuItem x:Name="GearUninstall" Header="Uninstall" Style="{StaticResource DangerMenuItemStyle}" Click="MenuUninstall_Click" />
+                                                        </ContextMenu>
+                                                    </Button.ContextMenu>
+                                                </Button>
+                                            </Grid>
+
+                                            <Grid x:Name="HeroActiveCta" Visibility="Collapsed">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="48" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" CornerRadius="5,0,0,5" Background="#22232A"
+                                                        ClipToBounds="True" Cursor="Hand"
+                                                        ToolTip="Open Downloads"
+                                                        MouseLeftButtonUp="BtnDownloadsDrawer_Click">
+                                                    <Grid>
+                                                        <ProgressBar x:Name="HeroCtaBar" Minimum="0" Maximum="100" Value="0"
+                                                                     Background="#22232A" Foreground="{StaticResource CtaPrimaryBrush}"
+                                                                     BorderThickness="0" Height="48">
+                                                            <ProgressBar.Template>
+                                                                <ControlTemplate TargetType="ProgressBar">
+                                                                    <Grid x:Name="TemplateRoot">
+                                                                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" />
+                                                                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left"
+                                                                                Background="{TemplateBinding Foreground}" />
+                                                                    </Grid>
+                                                                </ControlTemplate>
+                                                            </ProgressBar.Template>
+                                                        </ProgressBar>
+                                                        <TextBlock x:Name="TxtHeroCtaProgress" Text="UPDATING 0%"
+                                                                   FontSize="12.5" FontWeight="Bold" Foreground="White"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                   Typography.NumeralAlignment="Tabular" />
+                                                    </Grid>
+                                                </Border>
+                                                <Button x:Name="BtnHeroCancel" Grid.Column="1"
+                                                        Cursor="Hand" BorderThickness="1,0,0,0" BorderBrush="#24000000"
+                                                        ToolTip="Cancel" AutomationProperties.Name="Cancel"
+                                                        Click="BtnDlStop_Click">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="Bd" Background="#2B2C35"
+                                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                                    CornerRadius="0,5,5,0" SnapsToDevicePixels="True">
+                                                                <TextBlock x:Name="Glyph" Text="&#x2715;" FontSize="13" FontWeight="SemiBold"
+                                                                           Foreground="#D4D6DE"
+                                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="#E25555" />
+                                                                    <Setter TargetName="Glyph" Property="Foreground" Value="White" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsPressed" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="#C44141" />
+                                                                    <Setter TargetName="Glyph" Property="Foreground" Value="White" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                            </Grid>
+                                        </Grid>
+
+                                        <StackPanel x:Name="HeroProgressSection" Visibility="Collapsed"
+                                                    Width="292" HorizontalAlignment="Left" Margin="0,14,0,0">
+                                            <ProgressBar x:Name="HeroProgressBar" Style="{StaticResource FluentProgressBar}"
+                                                         Width="292" HorizontalAlignment="Left"
+                                                         Height="4" Minimum="0" Maximum="100" Value="0"
+                                                         Background="#2BFFFFFF" Foreground="{StaticResource ToggleBlueBrush}"
+                                                         Margin="0,0,0,8" />
+
+                                            <Grid Width="292" HorizontalAlignment="Left" Margin="0,0,0,3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="TxtHeroPercent" Grid.Column="0" Text="0%" FontSize="12"
+                                                           FontWeight="SemiBold" Foreground="White"
+                                                           Typography.NumeralAlignment="Tabular" />
+                                                <TextBlock x:Name="TxtHeroDetail" Grid.Column="1" Text=""
+                                                           FontSize="12" Foreground="#E4E6EC"
+                                                           Typography.NumeralAlignment="Tabular"
+                                                           HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                                                           Margin="12,0,0,0" />
+                                            </Grid>
+                                            <TextBlock x:Name="TxtHeroCounts"
+                                                       Text=""
+                                                       FontSize="11" Foreground="#B4B6C0"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <Grid x:Name="ViewComponents" Visibility="Collapsed" Background="Transparent">
+                        <Grid.RenderTransform>
+                            <TranslateTransform Y="0" />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="60" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="Choose which optional parts of Fortnite are installed"
+                                   FontSize="12.5" Foreground="{StaticResource TextDescBrush}"
+                                   Margin="24,2,24,12" />
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,0,24,14">
+                            <ItemsControl x:Name="ComponentsList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource CardBgBrush}"
+                                                BorderBrush="{StaticResource BorderDarkBrush}"
+                                                BorderThickness="1" CornerRadius="8"
+                                                Padding="18,15" Margin="0,0,0,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="96" />
+                                                    <ColumnDefinition Width="58" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Margin="0,0,20,0">
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                                        <TextBlock Text="{Binding Name}" FontSize="14"
+                                                                   FontWeight="SemiBold" Foreground="White" />
+                                                        <ui:SymbolIcon Symbol="LockClosed16" FontSize="13"
+                                                                       Foreground="{StaticResource TextMutedBrush}"
+                                                                       Visibility="{Binding LockVisibility}"
+                                                                       VerticalAlignment="Center" Margin="8,0,0,0"
+                                                                       ToolTip="Required core game files" />
+                                                        <TextBlock Text="{Binding BadgeText}" FontSize="12"
+                                                                   Foreground="{Binding BadgeBrush}"
+                                                                   Margin="6,1,0,0" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Description}" FontSize="12"
+                                                               Foreground="{StaticResource TextDescBrush}"
+                                                               TextWrapping="Wrap" LineHeight="17" Margin="0,0,0,4" />
+                                                    <TextBlock Text="{Binding MetaText}" FontSize="11"
+                                                               Foreground="#82848E" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding SizeText}"
+                                                           FontSize="13" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource TextBodyBrush}"
+                                                           Typography.NumeralAlignment="Tabular"
+                                                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                           Margin="0,0,14,0" />
+                                                <Grid Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                                    <ui:ToggleSwitch Visibility="{Binding OptionalToggleVisibility}"
+                                                                     IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                                     Tag="{Binding}"
+                                                                     Click="ComponentToggle_Click" />
+                                                    <Border Width="40" Height="20" CornerRadius="10"
+                                                            Visibility="{Binding LockVisibility}"
+                                                            Background="#7326BBFF"
+                                                            BorderBrush="#8026BBFF" BorderThickness="1"
+                                                            ToolTip="Always enabled (required core game files)">
+                                                        <Ellipse Width="12" Height="12" Fill="#E6FFFFFF"
+                                                                 HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                 Margin="0,0,3,0" />
+                                                    </Border>
+                                                </Grid>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <Border Grid.Row="2" Background="{StaticResource SurfaceBarBrush}"
+                                Margin="24,0,24,0"
+                                BorderBrush="{StaticResource ChromeDividerBrush}" BorderThickness="0,1,0,0">
+                            <Grid>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtCompSummary"
+                                               Text="Check for updates to load component sizes."
+                                               FontSize="12.5" FontWeight="SemiBold" Foreground="White"
+                                               Typography.NumeralAlignment="Tabular" />
+                                    <TextBlock x:Name="TxtCompDirty"
+                                               Text=""
+                                               FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button x:Name="BtnCompReset" Content="Reset Core"
+                                            Style="{StaticResource FlatSecondaryBtn}" Margin="0,0,8,0"
+                                            Click="BtnCompReset_Click" />
+                                    <Button x:Name="BtnCompApply" Content="Apply Changes"
+                                            Style="{StaticResource FlatSaveBtn}" IsEnabled="False"
+                                            Click="BtnCompApply_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <Grid x:Name="ViewFiles" Visibility="Collapsed" Background="Transparent">
+                        <Grid.RenderTransform>
+                            <TranslateTransform Y="0" />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Background="{StaticResource SurfaceBarBrush}"
+                                BorderThickness="0"
+                                Padding="24,8,24,12">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="300" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="220" />
+                                        <ColumnDefinition Width="14" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="14" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:TextBox x:Name="TxtFileSearch" Grid.Column="0" Height="36"
+                                                VerticalContentAlignment="Center"
+                                                PlaceholderText="Search files..."
+                                                TextChanged="FileFilter_Changed" />
+                                    <ComboBox x:Name="CboTagFilter" Grid.Column="2" Height="36"
+                                              VerticalContentAlignment="Center"
+                                              Padding="12,0,10,0"
+                                              SelectionChanged="FileFilter_Changed" />
+                                    <CheckBox x:Name="ChkSelectedOnly" Grid.Column="4" Content="Selected Only"
+                                              VerticalAlignment="Center" Checked="FileFilter_Changed" Unchecked="FileFilter_Changed" />
+                                    <CheckBox x:Name="ChkOnDiskOnly" Grid.Column="6" Content="On Disk Only"
+                                              VerticalAlignment="Center" Checked="FileFilter_Changed" Unchecked="FileFilter_Changed" />
+                                    <Button x:Name="BtnReloadList" Grid.Column="8" Content="Refresh List" Height="36"
+                                            Style="{StaticResource FlatSecondaryBtn}" Click="BtnReloadList_Click" />
+                                </Grid>
+                                <TextBlock x:Name="TxtBrowseCount"
+                                           Text="Click Refresh List to load the Live Fortnite manifest."
+                                           FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <DataGrid x:Name="GridFiles" Grid.Row="1" AutoGenerateColumns="False"
+                                  IsReadOnly="True" SelectionMode="Single" CanUserAddRows="False"
+                                  CanUserResizeRows="False" HeadersVisibility="Column"
+                                  GridLinesVisibility="None" Background="Transparent"
+                                  BorderThickness="0" AlternationCount="2"
+                                  EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"
+                                  ColumnHeaderStyle="{StaticResource DarkGridColumnHeader}"
+                                  RowStyle="{StaticResource DarkGridRow}"
+                                  CellStyle="{StaticResource DarkGridCell}"
+                                  SelectionChanged="GridFiles_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="File Path" Binding="{Binding Name}" Width="*" MinWidth="260">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{Binding RowTextBrush}" />
+                                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" SortMemberPath="Size" Width="96">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="HorizontalAlignment" Value="Right" />
+                                            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                            <Setter Property="Foreground" Value="{Binding RowTextBrush}" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="InstallTags" Binding="{Binding TagsText}" Width="240">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Selected" Binding="{Binding SelectedText}" Width="88">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="HorizontalAlignment" Value="Center" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                            <Setter Property="Foreground" Value="{Binding SelectedBrush}" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="On Disk" Binding="{Binding OnDiskText}" Width="90">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="HorizontalAlignment" Value="Center" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                            <Setter Property="Foreground" Value="{Binding OnDiskBrush}" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+
+                    <Grid x:Name="ViewTags" Visibility="Collapsed" Background="Transparent">
+                        <Grid.RenderTransform>
+                            <TranslateTransform Y="0" />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="60" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="60" />
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Background="{StaticResource SurfaceBarBrush}"
+                                BorderThickness="0"
+                                Padding="24,0,24,0">
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="300" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox x:Name="TxtTagSearch" Grid.Column="0" Height="36"
+                                            VerticalContentAlignment="Center"
+                                            PlaceholderText="Filter InstallTag or description..."
+                                            TextChanged="TagFilter_Changed" />
+                                <ComboBox x:Name="CboTagMode" Grid.Column="2" Height="36"
+                                          VerticalContentAlignment="Center"
+                                          Padding="12,0,10,0"
+                                          SelectedIndex="0" SelectionChanged="TagFilter_Changed">
+                                    <ComboBoxItem Content="All Tags" />
+                                    <ComboBoxItem Content="Core Only" />
+                                    <ComboBoxItem Content="Optional Only" />
+                                    <ComboBoxItem Content="Checked Only" />
+                                </ComboBox>
+                                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="Reset Core" Height="36" Style="{StaticResource FlatSecondaryBtn}"
+                                            Margin="0,0,8,0" Click="BtnTagsReset_Click" />
+                                    <Button Content="Select All" Height="36" Style="{StaticResource FlatSecondaryBtn}"
+                                            Click="BtnTagsAll_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <DataGrid x:Name="GridTags" Grid.Row="1" Margin="0,0,0,14" AutoGenerateColumns="False"
+                                  CanUserAddRows="False" CanUserResizeRows="False" HeadersVisibility="Column"
+                                  GridLinesVisibility="None" Background="Transparent"
+                                  EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"
+                                  VirtualizingPanel.VirtualizationMode="Recycling"
+                                  BorderThickness="0" AlternationCount="2" SelectionMode="Single"
+                                  ColumnHeaderStyle="{StaticResource DarkGridColumnHeader}"
+                                  RowStyle="{StaticResource DarkGridRow}"
+                                  CellStyle="{StaticResource DarkGridCell}">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="On" Width="64">
+                                    <DataGridTemplateColumn.CellStyle>
+                                        <Style TargetType="DataGridCell" BasedOn="{StaticResource DarkGridCell}">
+                                            <Setter Property="Padding" Value="0" />
+                                        </Style>
+                                    </DataGridTemplateColumn.CellStyle>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      MinWidth="0" Margin="0"
+                                                      Click="RawTagCheck_Click" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="InstallTag" Binding="{Binding Tag}" IsReadOnly="True" Width="320">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Role" Binding="{Binding RoleText}" IsReadOnly="True" Width="74">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="HorizontalAlignment" Value="Center" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                            <Setter Property="Foreground" Value="{Binding RoleBrush}" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Files" Binding="{Binding Files}" IsReadOnly="True" Width="72">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="HorizontalAlignment" Value="Right" />
+                                            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" SortMemberPath="Bytes" IsReadOnly="True" Width="96">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="HorizontalAlignment" Value="Right" />
+                                            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Description" Binding="{Binding Description}" IsReadOnly="True" Width="*">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource TextDescBrush}" />
+                                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border Grid.Row="2" Background="{StaticResource SurfaceBarBrush}"
+                                Margin="24,0,24,0"
+                                BorderBrush="{StaticResource ChromeDividerBrush}" BorderThickness="0,1,0,0">
+                            <Grid>
+                                <TextBlock x:Name="TxtTagsSummary" Text="No tag catalog loaded yet."
+                                           FontSize="12.5" FontWeight="SemiBold" Foreground="White"
+                                           VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                <Button x:Name="BtnTagsApply" Content="Apply Selection"
+                                        Style="{StaticResource FlatSaveBtn}" HorizontalAlignment="Right"
+                                        VerticalAlignment="Center" IsEnabled="False"
+                                        Click="BtnTagsApply_Click" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <Grid x:Name="ViewConsole" Visibility="Collapsed" Background="Transparent">
+                        <Grid.RenderTransform>
+                            <TranslateTransform Y="0" />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="96" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="60" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="24,16,24,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Background="{StaticResource CardBgBrush}"
+                                    BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="1" CornerRadius="8">
+                                <StackPanel Margin="16,10,12,10" VerticalAlignment="Center">
+                                    <TextBlock Text="Matched" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock x:Name="StatMatched" Text="-" FontSize="22" FontWeight="SemiBold" Foreground="White" Typography.NumeralAlignment="Tabular" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Background="{StaticResource CardBgBrush}"
+                                    BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="1" CornerRadius="8">
+                                <StackPanel Margin="16,10,12,10" VerticalAlignment="Center">
+                                    <TextBlock Text="Redownload" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock x:Name="StatBad" Text="-" FontSize="22" FontWeight="SemiBold" Foreground="White" Typography.NumeralAlignment="Tabular" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="4" Background="{StaticResource CardBgBrush}"
+                                    BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="1" CornerRadius="8">
+                                <StackPanel Margin="16,10,12,10" VerticalAlignment="Center">
+                                    <TextBlock Text="Missing" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock x:Name="StatMissing" Text="-" FontSize="22" FontWeight="SemiBold" Foreground="White" Typography.NumeralAlignment="Tabular" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="6" Background="{StaticResource CardBgBrush}"
+                                    BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="1" CornerRadius="8">
+                                <StackPanel Margin="16,10,12,10" VerticalAlignment="Center">
+                                    <TextBlock Text="Extras" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock x:Name="StatExtras" Text="-" FontSize="22" FontWeight="SemiBold" Foreground="White" Typography.NumeralAlignment="Tabular" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Border Grid.Row="1" Margin="24,0,24,14" CornerRadius="6"
+                                Background="{StaticResource ConsoleBgBrush}"
+                                BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="1"
+                                Padding="16,12">
+                            <TextBox x:Name="TxtLog" IsReadOnly="True" TextWrapping="NoWrap"
+                                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                     Background="Transparent" BorderThickness="0"
+                                     Foreground="{StaticResource TextBodyBrush}"
+                                     FontFamily="{StaticResource MonoFont}" FontSize="11.5">
+                                <TextBox.Template>
+                                    <ControlTemplate TargetType="TextBox">
+                                        <ScrollViewer x:Name="PART_ContentHost"
+                                                      Background="Transparent"
+                                                      BorderThickness="0"
+                                                      Focusable="False"
+                                                      HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
+                                                      VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
+                                    </ControlTemplate>
+                                </TextBox.Template>
+                            </TextBox>
+                        </Border>
+
+                        <Border Grid.Row="2" Background="{StaticResource SurfaceBarBrush}"
+                                Margin="24,0,24,0"
+                                BorderBrush="{StaticResource ChromeDividerBrush}" BorderThickness="0,1,0,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BtnCopyLog" Content="Copy Log" Style="{StaticResource FlatSecondaryBtn}" Margin="0,0,8,0" Click="BtnCopyLog_Click" />
+                                <Button Content="Clear" Style="{StaticResource FlatSecondaryBtn}" Margin="0,0,8,0" Click="BtnClearLog_Click" />
+                                <Button Content="Open Install Folder" Style="{StaticResource FlatSecondaryBtn}" Margin="0,0,8,0" Click="MenuOpenInstall_Click" />
+                                <Button Content="Open Config Folder" Style="{StaticResource FlatSecondaryBtn}" Click="MenuOpenConfig_Click" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Grid x:Name="DownloadsDrawer" Visibility="Collapsed" Panel.ZIndex="40">
+                        <Border x:Name="DownloadsBackdrop" Background="#78000000" MouseLeftButtonDown="DownloadsBackdrop_MouseLeftButtonDown" />
+                        <Border x:Name="DownloadsDrawerPanel" Width="360" HorizontalAlignment="Left"
+                                Background="{StaticResource DownloadsBgBrush}"
+                                BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="0,0,1,0" Padding="24,20,24,24">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="DownloadsDrawerX" X="0" />
+                            </Border.RenderTransform>
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="0,0,0,26">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtDlHeader" Text="Downloads"
+                                                   FontSize="12.5" FontWeight="Medium" Foreground="#9A9A9A" />
+                                        <TextBlock x:Name="TxtDlCount" Text="00"
+                                                   FontSize="12.5" FontWeight="SemiBold" Foreground="White"
+                                                   Margin="10,0,0,0" Typography.NumeralAlignment="Tabular" />
+                                    </StackPanel>
+                                    <Button Style="{StaticResource ModalCloseBtnStyle}"
+                                            HorizontalAlignment="Right" VerticalAlignment="Center"
+                                            ToolTip="Close" AutomationProperties.Name="Close"
+                                            Click="BtnDownloadsClose_Click" />
+                                </Grid>
+
+                                <StackPanel Grid.Row="1">
+                                    <TextBlock Text="Fortnite" FontSize="12.5" FontWeight="Medium"
+                                               Foreground="#B4B4B4" Margin="0,0,0,10" />
+
+                                    <Border x:Name="DlBarHost" Height="48" CornerRadius="4"
+                                            Background="#242424" ClipToBounds="True" Margin="0,0,0,24">
+                                        <Grid>
+                                            <ProgressBar x:Name="DlProgressBar" Minimum="0" Maximum="100" Value="0"
+                                                         Background="#242424" Foreground="{StaticResource WarningAmberBrush}"
+                                                         BorderThickness="0" Height="48">
+                                                <ProgressBar.Template>
+                                                    <ControlTemplate TargetType="ProgressBar">
+                                                        <Grid x:Name="TemplateRoot">
+                                                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" />
+                                                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left"
+                                                                    Background="{TemplateBinding Foreground}" />
+                                                        </Grid>
+                                                    </ControlTemplate>
+                                                </ProgressBar.Template>
+                                            </ProgressBar>
+                                            <Grid Margin="14,0,10,0">
+                                                <TextBlock x:Name="TxtDlBanner" Text="NO ACTIVE DOWNLOADS"
+                                                           FontSize="12" FontWeight="Bold" Foreground="#9A9A9A"
+                                                           VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                                <Button x:Name="BtnDlStop" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                        Width="28" Height="28" Padding="0" Background="Transparent"
+                                                        Foreground="#D4D6DE" BorderThickness="0"
+                                                        Cursor="Hand" ToolTip="Cancel" Visibility="Collapsed"
+                                                        Click="BtnDlStop_Click">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="Bg" Background="Transparent" CornerRadius="6">
+                                                                <TextBlock Text="&#x2715;" FontSize="12" FontWeight="Bold"
+                                                                           Foreground="{TemplateBinding Foreground}"
+                                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                           Margin="0,-1,0,0" />
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bg" Property="Background" Value="#26FFFFFF" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsPressed" Value="True">
+                                                                    <Setter TargetName="Bg" Property="Background" Value="#3CFFFFFF" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                            </Grid>
+                                        </Grid>
+                                    </Border>
+
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="Download" FontSize="11.5" Foreground="#9A9CA6" VerticalAlignment="Top" />
+                                        <StackPanel HorizontalAlignment="Right">
+                                            <TextBlock x:Name="TxtDlBytes" Text="0.00 B of 0.00 B"
+                                                       FontSize="11" Foreground="#C8CAD4" HorizontalAlignment="Right"
+                                                       Typography.NumeralAlignment="Tabular" />
+                                            <TextBlock x:Name="TxtDlNetSpeed" Text="0.00 B/s"
+                                                       FontSize="11" Foreground="#8C8E9A" HorizontalAlignment="Right"
+                                                       Typography.NumeralAlignment="Tabular" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border Height="44" Background="#121212" Margin="0,0,0,18" ClipToBounds="True">
+                                        <Canvas x:Name="CanvasDlNet" Width="312" Height="44">
+                                            <Polygon x:Name="PolyDlNetFill" Points="0,44 0,43 312,43 312,44">
+                                                <Polygon.Fill>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                        <GradientStop Color="#668CB4D8" Offset="0" />
+                                                        <GradientStop Color="#088CB4D8" Offset="1" />
+                                                    </LinearGradientBrush>
+                                                </Polygon.Fill>
+                                            </Polygon>
+                                            <Polyline x:Name="LineDlNet" Points="0,43 312,43"
+                                                      Stroke="#8CB4D8" StrokeThickness="1.5" />
+                                        </Canvas>
+                                    </Border>
+
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="Read" FontSize="11.5" Foreground="#9A9CA6" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TxtDlReadSpeed" Text="0.00 B/s"
+                                                   FontSize="11" Foreground="#8C8E9A" HorizontalAlignment="Right"
+                                                   Typography.NumeralAlignment="Tabular" />
+                                    </Grid>
+                                    <Border Height="42" Background="#121212" Margin="0,0,0,18" ClipToBounds="True">
+                                        <Canvas x:Name="CanvasDlRead" Width="312" Height="42">
+                                            <Polygon x:Name="PolyDlReadFill" Points="0,42 0,41 312,41 312,42">
+                                                <Polygon.Fill>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                        <GradientStop Color="#669E8EC4" Offset="0" />
+                                                        <GradientStop Color="#089E8EC4" Offset="1" />
+                                                    </LinearGradientBrush>
+                                                </Polygon.Fill>
+                                            </Polygon>
+                                            <Polyline x:Name="LineDlRead" Points="0,41 312,41"
+                                                      Stroke="#9E8EC4" StrokeThickness="1.5" />
+                                        </Canvas>
+                                    </Border>
+
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="Write" FontSize="11.5" Foreground="#9A9CA6" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TxtDlWriteSpeed" Text="0.00 B/s"
+                                                   FontSize="11" Foreground="#8C8E9A" HorizontalAlignment="Right"
+                                                   Typography.NumeralAlignment="Tabular" />
+                                    </Grid>
+                                    <Border Height="42" Background="#121212" Margin="0,0,0,20" ClipToBounds="True">
+                                        <Canvas x:Name="CanvasDlWrite" Width="312" Height="42">
+                                            <Polygon x:Name="PolyDlWriteFill" Points="0,42 0,41 312,41 312,42">
+                                                <Polygon.Fill>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                        <GradientStop Color="#668FBF8F" Offset="0" />
+                                                        <GradientStop Color="#088FBF8F" Offset="1" />
+                                                    </LinearGradientBrush>
+                                                </Polygon.Fill>
+                                            </Polygon>
+                                            <Polyline x:Name="LineDlWrite" Points="0,41 312,41"
+                                                      Stroke="#8FBF8F" StrokeThickness="1.5" />
+                                        </Canvas>
+                                    </Border>
+
+                                    <Grid Margin="0,0,0,6">
+                                        <TextBlock Text="Operations" FontSize="11.5" Foreground="#9A9CA6" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TxtDlOps" Text=""
+                                                   FontSize="11" Foreground="#8C8E9A" HorizontalAlignment="Right"
+                                                   Typography.NumeralAlignment="Tabular" />
+                                    </Grid>
+                                    <Border Height="36" Background="#282828" CornerRadius="2" ClipToBounds="True">
+                                        <ProgressBar x:Name="DlOpsBar" Minimum="0" Maximum="100" Value="0"
+                                                     Background="#282828" Foreground="#B8D8B8"
+                                                     BorderThickness="0" Height="36">
+                                            <ProgressBar.Template>
+                                                <ControlTemplate TargetType="ProgressBar">
+                                                    <Grid x:Name="TemplateRoot">
+                                                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" />
+                                                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left"
+                                                                Background="{TemplateBinding Foreground}" />
+                                                    </Grid>
+                                                </ControlTemplate>
+                                            </ProgressBar.Template>
+                                        </ProgressBar>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

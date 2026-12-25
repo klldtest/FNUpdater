@@ -1,0 +1,134 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="FNUpdater"
+           Manufacturer="FNUpdater"
+           Version="1.0.0"
+           UpgradeCode="B7C8D4A2-3E91-4F6B-9E2D-8A1C5D7F0E31"
+           Scope="perUser"
+           Compressed="yes"
+           InstallerVersion="500">
+
+    <SummaryInformation Description="FNUpdater Installer" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of FNUpdater is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Remember previous install folder on in-place upgrades -->
+    <Property Id="INSTALLFOLDER">
+      <RegistrySearch Id="FindInstallDir"
+                      Root="HKCU"
+                      Key="Software\FNUpdater"
+                      Name="InstallDir"
+                      Type="raw" />
+    </Property>
+
+    <!-- Gracefully close running FNUpdater before replacing binaries during upgrade -->
+    <util:CloseApplication Id="CloseFNUpdater"
+                           Target="FNUpdater.exe"
+                           CloseMessage="yes"
+                           RebootPrompt="no"
+                           TerminateProcess="1" />
+    <util:CloseApplication Id="CloseLegacyFNUpdater"
+                           Target="FortniteUpdater.exe"
+                           CloseMessage="yes"
+                           RebootPrompt="no"
+                           TerminateProcess="1" />
+
+    <Icon Id="AppIcon" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPCOMMENTS" Value="FNUpdater" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch FNUpdater now" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#FNUpdaterExe]" />
+
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicensePath)" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.DialogBmp)" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.BannerBmp)" />
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+
+    <UI>
+      <Publish Dialog="ExitDialog"
+               Control="Finish"
+               Event="DoAction"
+               Value="LaunchApplication"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
+    </UI>
+
+    <CustomAction Id="LaunchApplication"
+                  DllEntry="WixShellExec"
+                  Impersonate="yes"
+                  BinaryRef="Wix4UtilCA_X86" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="FNUpdater" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuFolder" Name="FNUpdater" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder" />
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.StageDir)\**">
+        <Exclude Files="$(var.StageDir)\FNUpdater.exe" />
+        <Exclude Files="$(var.StageDir)\*.pdb" />
+      </Files>
+      <Component Id="MainExecutable" Guid="F4A5B6C7-8D9E-4F0A-B1C2-3D4E5F6A7B82">
+        <File Id="FNUpdaterExe"
+              Source="$(var.StageDir)\FNUpdater.exe"
+              KeyPath="yes" />
+      </Component>
+      <Component Id="InstallDirRegistry" Guid="A9B8C7D6-5E4F-4321-9876-543210FEDCBA">
+        <RegistryValue Root="HKCU"
+                       Key="Software\FNUpdater"
+                       Name="InstallDir"
+                       Type="string"
+                       Value="[INSTALLFOLDER]"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="AppShortcuts">
+      <Component Id="StartMenuShortcut" Directory="AppMenuFolder" Guid="C2D3E4F5-6A7B-4C8D-9E0F-1A2B3C4D5E62">
+        <Shortcut Id="StartShortcut"
+                  Name="FNUpdater"
+                  Description="FNUpdater"
+                  Target="[INSTALLFOLDER]FNUpdater.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon" />
+        <RemoveFolder Id="RemoveAppMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\FNUpdater"
+                       Name="StartMenuShortcut"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+
+      <Component Id="DesktopShortcut" Directory="DesktopFolder" Guid="E3F4A5B6-7C8D-4E9F-0A1B-2C3D4E5F6A73">
+        <Shortcut Id="DeskShortcut"
+                  Name="FNUpdater"
+                  Description="FNUpdater"
+                  Target="[INSTALLFOLDER]FNUpdater.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\FNUpdater"
+                       Name="DesktopShortcut"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="MainFeature" Title="FNUpdater" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="AppShortcuts" />
+    </Feature>
+  </Package>
+</Wix>
