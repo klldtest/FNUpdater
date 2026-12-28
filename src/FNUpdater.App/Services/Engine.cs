@@ -1,75 +1,72 @@
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-
-[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.SafeDirectories)]
 
 namespace FNUpdater;
 
 internal static class NativeEngine
 {
-    public const string DllName = "fn_engine.dll";
+    public const string LibName = "fn_engine";
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate void EventCallback(IntPtr utf8Json);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern void register_callback(EventCallback? cb);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern void cancel();
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern void reset_cancel();
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int check([MarshalAs(UnmanagedType.LPUTF8Str)] string installDir);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int update(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string installDir,
         int workers,
         int cleanExtras,
         int forceVerify);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int list([MarshalAs(UnmanagedType.LPUTF8Str)] string installDir);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int download_file(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string installDir,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string fileName,
         int workers);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int clean(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string installDir,
         int apply);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int uninstall([MarshalAs(UnmanagedType.LPUTF8Str)] string installDir);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int library(int enabled);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int tags();
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int set_tags([MarshalAs(UnmanagedType.LPUTF8Str)] string csvTags);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int login_device();
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int launch(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string installDir,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string locale,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string preferredExe,
         int dryRun);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr sync_keyart(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string installDir,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string asset,
@@ -77,28 +74,34 @@ internal static class NativeEngine
         int force,
         int manifestOnly);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern void free_string(IntPtr ptr);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern void clear_cache();
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr server_status(int preferLightswitch);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr list_accounts();
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr switch_account([MarshalAs(UnmanagedType.LPUTF8Str)] string accountId);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr remove_account([MarshalAs(UnmanagedType.LPUTF8Str)] string accountId);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr fetch_account_avatar(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string accountId,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string installDir);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr linux_readiness();
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr install_linux_runner();
 
     [StructLayout(LayoutKind.Sequential)]
     public struct PROCESS_POWER_THROTTLING_STATE
@@ -124,51 +127,29 @@ internal static class NativeEngine
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool SetPriorityClass(IntPtr hProcess, uint dwPriorityClass);
 
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    public struct PROCESSENTRY32W
-    {
-        public uint dwSize;
-        public uint cntUsage;
-        public uint th32ProcessID;
-        public IntPtr th32DefaultHeapID;
-        public uint th32ModuleID;
-        public uint cntThreads;
-        public uint th32ParentProcessID;
-        public int pcPriClassBase;
-        public uint dwFlags;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
-        public string szExeFile;
-    }
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    public static extern bool Process32FirstW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    public static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool CloseHandle(IntPtr hObject);
-
     [DllImport("kernel32.dll")]
     public static extern IntPtr GetCurrentProcess();
+
+    [DllImport("libc.so.6", EntryPoint = "malloc_trim")]
+    public static extern int malloc_trim(nuint pad);
+
+    [DllImport("libc.so.6", EntryPoint = "mallopt")]
+    public static extern int mallopt(int param, int value);
 }
 
 internal sealed class EngineService : IDisposable
 {
-    private readonly string _enginePath;
     private readonly string _localDir;
-    private readonly string _settingsPath;
+    private readonly string _guiFile;
+    private readonly string _settingsFile;
     private readonly NativeEngine.EventCallback _callback;
     private readonly object _stateLock = new();
+    private readonly bool _loaded;
 
     public bool IsBusy { get; private set; }
     public string Mode { get; private set; } = "";
     public bool StopRequested { get; private set; }
-    public bool EngineExists { get; private set; }
-    public string EnginePath => _enginePath;
+    public bool EngineExists => _loaded;
     public string LocalDir => _localDir;
 
     public event Action<JsonElement>? EventReceived;
@@ -177,32 +158,42 @@ internal sealed class EngineService : IDisposable
 
     public EngineService()
     {
-        _enginePath = Path.Combine(AppContext.BaseDirectory, NativeEngine.DllName);
-        _localDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FNUpdater");
-        _settingsPath = Path.Combine(_localDir, "gui.json");
+        _localDir = GetLocalDir();
+        _guiFile = Path.Combine(_localDir, "gui.json");
+        _settingsFile = Path.Combine(_localDir, "settings.json");
         _callback = OnNativeEvent;
 
-        if (File.Exists(_enginePath))
-        {
-            EngineExists = true;
-        }
-        else
-        {
-            try
-            {
-                if (NativeLibrary.TryLoad(NativeEngine.DllName, typeof(EngineService).Assembly, DllImportSearchPath.SafeDirectories | DllImportSearchPath.UseDllDirectoryForDependencies, out _))
-                    EngineExists = true;
-            }
-            catch { }
-        }
+        string fileName = OperatingSystem.IsWindows() ? "fn_engine.dll" : "libfn_engine.so";
+        string path = Path.Combine(AppContext.BaseDirectory, fileName);
+        if (File.Exists(path) && NativeLibrary.TryLoad(path, out _))
+            _loaded = true;
+        else if (NativeLibrary.TryLoad(NativeEngine.LibName, typeof(EngineService).Assembly, null, out _))
+            _loaded = true;
 
-        if (EngineExists)
+        if (_loaded)
         {
             try { NativeEngine.register_callback(_callback); } catch { }
             SetEfficiencyMode(false);
         }
     }
+
+    public static string GetLocalDir()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "FNUpdater");
+        }
+        string? xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        if (!string.IsNullOrWhiteSpace(xdg))
+            return Path.Combine(xdg, "FNUpdater");
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".local", "share", "FNUpdater");
+    }
+
+    public static string GetCacheDir() => Path.Combine(GetLocalDir(), "cache");
 
     private void OnNativeEvent(IntPtr ptr)
     {
@@ -225,9 +216,9 @@ internal sealed class EngineService : IDisposable
         var s = new AppSettings();
         try
         {
-            if (File.Exists(_settingsPath))
+            if (File.Exists(_guiFile))
             {
-                using var doc = JsonDocument.Parse(File.ReadAllText(_settingsPath));
+                using var doc = JsonDocument.Parse(File.ReadAllText(_guiFile));
                 var r = doc.RootElement;
                 if (r.TryGetProperty("install_path", out var p) && p.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(p.GetString()))
                     s.install_path = p.GetString()!;
@@ -239,6 +230,12 @@ internal sealed class EngineService : IDisposable
                     s.locale = l.GetString()!;
                 if (r.TryGetProperty("launch_exe", out var le) && le.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(le.GetString()))
                     s.launch_exe = le.GetString()!;
+                if (r.TryGetProperty("linux_runner", out var lr) && lr.ValueKind == JsonValueKind.String)
+                    s.linux_runner = lr.GetString() ?? "";
+                if (r.TryGetProperty("linux_prefix", out var lp) && lp.ValueKind == JsonValueKind.String)
+                    s.linux_prefix = lp.GetString() ?? "";
+                if (r.TryGetProperty("linux_proton", out var lpr) && lpr.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(lpr.GetString()))
+                    s.linux_proton = "GE-Proton";
             }
         }
         catch { }
@@ -250,8 +247,25 @@ internal sealed class EngineService : IDisposable
         try
         {
             Directory.CreateDirectory(_localDir);
-            File.WriteAllText(_settingsPath,
+            File.WriteAllText(_guiFile,
                 JsonSerializer.Serialize(s, new JsonSerializerOptions { WriteIndented = true }),
+                new UTF8Encoding(false));
+
+            var dict = new Dictionary<string, object?>();
+            if (File.Exists(_settingsFile))
+            {
+                try
+                {
+                    var existing = JsonSerializer.Deserialize<Dictionary<string, object?>>(File.ReadAllText(_settingsFile));
+                    if (existing != null) dict = existing;
+                }
+                catch { }
+            }
+            dict["linux_runner"] = s.linux_runner;
+            dict["linux_prefix"] = s.linux_prefix;
+            dict["linux_proton"] = OperatingSystem.IsLinux() ? "GE-Proton" : s.linux_proton;
+            File.WriteAllText(_settingsFile,
+                JsonSerializer.Serialize(dict, new JsonSerializerOptions { WriteIndented = true }),
                 new UTF8Encoding(false));
         }
         catch { }
@@ -272,18 +286,18 @@ internal sealed class EngineService : IDisposable
 
         lock (_stateLock)
         {
-            if (IsBusy || !EngineExists) return false;
+            if (IsBusy || !_loaded) return false;
             Mode = mode;
             IsBusy = true;
             StopRequested = false;
         }
 
-        string path = GetArgValue(extraArgs, "--path") ?? "";
-        string file = GetArgValue(extraArgs, "--file") ?? "";
-        string tags = GetArgValue(extraArgs, "--tags") ?? "";
-        string locale = GetArgValue(extraArgs, "--locale") ?? "en";
-        string exe = GetArgValue(extraArgs, "--exe") ?? "auto";
-        int workers = int.TryParse(GetArgValue(extraArgs, "--workers"), out int w) ? Math.Clamp(w, 1, 32) : 16;
+        string path = ArgVal(extraArgs, "--path") ?? "";
+        string file = ArgVal(extraArgs, "--file") ?? "";
+        string tags = ArgVal(extraArgs, "--tags") ?? "";
+        string locale = ArgVal(extraArgs, "--locale") ?? "en";
+        string exe = ArgVal(extraArgs, "--exe") ?? "auto";
+        int workers = int.TryParse(ArgVal(extraArgs, "--workers"), out int w) ? Math.Clamp(w, 1, 32) : 16;
         bool cleanExtras = HasFlag(extraArgs, "--clean-extras");
         bool forceVerify = HasFlag(extraArgs, "--force-verify");
         bool apply = HasFlag(extraArgs, "--apply");
@@ -337,28 +351,6 @@ internal sealed class EngineService : IDisposable
         return true;
     }
 
-    public void StopUpdate()
-    {
-        lock (_stateLock)
-        {
-            if (!IsBusy || Mode != "update") return;
-            StopRequested = true;
-        }
-        LogReceived?.Invoke("Stopping update... (progress saved to job.json)");
-        try { NativeEngine.cancel(); } catch { }
-    }
-
-    public void StopUninstall()
-    {
-        lock (_stateLock)
-        {
-            if (!IsBusy || Mode != "uninstall") return;
-            StopRequested = true;
-        }
-        LogReceived?.Invoke("Stopping uninstall...");
-        try { NativeEngine.cancel(); } catch { }
-    }
-
     public void CancelCurrent()
     {
         lock (_stateLock)
@@ -369,46 +361,7 @@ internal sealed class EngineService : IDisposable
         try { NativeEngine.cancel(); } catch { }
     }
 
-    public void Kill()
-    {
-        try { NativeEngine.cancel(); } catch { }
-    }
-
-    public void Dispose()
-    {
-        Kill();
-        try { NativeEngine.register_callback(null); } catch { }
-    }
-
-    public static Task<JsonElement?> GetServerStatusAsync(bool preferLightswitch)
-    {
-        return Task.Run<JsonElement?>(() =>
-        {
-            IntPtr ptr = IntPtr.Zero;
-            try
-            {
-                ptr = NativeEngine.server_status(preferLightswitch ? 1 : 0);
-                if (ptr == IntPtr.Zero) return null;
-                string? json = Marshal.PtrToStringUTF8(ptr);
-                if (string.IsNullOrWhiteSpace(json)) return null;
-                using var doc = JsonDocument.Parse(json);
-                return doc.RootElement.Clone();
-            }
-            catch
-            {
-                return null;
-            }
-            finally
-            {
-                if (ptr != IntPtr.Zero)
-                {
-                    try { NativeEngine.free_string(ptr); } catch { }
-                }
-            }
-        });
-    }
-
-    public static JsonElement? CallJsonString(Func<IntPtr> call)
+    public static JsonElement? CallJson(Func<IntPtr> call)
     {
         IntPtr ptr = IntPtr.Zero;
         try
@@ -427,38 +380,20 @@ internal sealed class EngineService : IDisposable
         }
     }
 
-    public static JsonElement? ListAccounts() => CallJsonString(NativeEngine.list_accounts);
-    public static JsonElement? SwitchAccount(string accountId) => CallJsonString(() => NativeEngine.switch_account(accountId));
-    public static JsonElement? RemoveAccount(string accountId) => CallJsonString(() => NativeEngine.remove_account(accountId));
-    public static Task<JsonElement?> FetchAccountAvatarAsync(string accountId = "", string installDir = "") =>
-        Task.Run(() => CallJsonString(() => NativeEngine.fetch_account_avatar(accountId ?? "", installDir ?? "")));
+    public static Task<JsonElement?> GetServerStatusAsync(bool preferLightswitch) =>
+        Task.Run(() => CallJson(() => NativeEngine.server_status(preferLightswitch ? 1 : 0)));
 
-    public static bool IsAnyProcessRunning(HashSet<string> exeNames)
-    {
-        IntPtr snap = NativeEngine.CreateToolhelp32Snapshot(0x00000002u, 0);
-        if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return false;
-        try
-        {
-            var entry = new NativeEngine.PROCESSENTRY32W
-            {
-                dwSize = (uint)Marshal.SizeOf<NativeEngine.PROCESSENTRY32W>(),
-            };
-            if (!NativeEngine.Process32FirstW(snap, ref entry)) return false;
-            do
-            {
-                if (!string.IsNullOrEmpty(entry.szExeFile) && exeNames.Contains(entry.szExeFile))
-                    return true;
-            } while (NativeEngine.Process32NextW(snap, ref entry));
-            return false;
-        }
-        finally
-        {
-            NativeEngine.CloseHandle(snap);
-        }
-    }
+    public static JsonElement? ListAccounts() => CallJson(NativeEngine.list_accounts);
+    public static JsonElement? SwitchAccount(string accountId) => CallJson(() => NativeEngine.switch_account(accountId));
+    public static JsonElement? RemoveAccount(string accountId) => CallJson(() => NativeEngine.remove_account(accountId));
+    public static Task<JsonElement?> FetchAvatarAsync(string accountId, string installDir) =>
+        Task.Run(() => CallJson(() => NativeEngine.fetch_account_avatar(accountId ?? "", installDir ?? "")));
+    public static JsonElement? LinuxReadiness() => CallJson(NativeEngine.linux_readiness);
+    public static Task<JsonElement?> InstallLinuxRunnerAsync() => Task.Run(() => CallJson(NativeEngine.install_linux_runner));
 
     public static void SetEfficiencyMode(bool enable)
     {
+        if (!OperatingSystem.IsWindows()) return;
         try
         {
             IntPtr proc = NativeEngine.GetCurrentProcess();
@@ -483,29 +418,30 @@ internal sealed class EngineService : IDisposable
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             GC.WaitForPendingFinalizers();
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            IntPtr proc = NativeEngine.GetCurrentProcess();
-            NativeEngine.K32EmptyWorkingSet(proc);
-            NativeEngine.SetProcessWorkingSetSize(proc, (IntPtr)(-1), (IntPtr)(-1));
+            if (OperatingSystem.IsWindows())
+            {
+                IntPtr proc = NativeEngine.GetCurrentProcess();
+                NativeEngine.K32EmptyWorkingSet(proc);
+                NativeEngine.SetProcessWorkingSetSize(proc, (IntPtr)(-1), (IntPtr)(-1));
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                NativeEngine.malloc_trim(0);
+            }
         }
         catch { }
     }
 
-    public static string QuoteArg(string s)
+    public void Dispose()
     {
-        var sb = new StringBuilder();
-        sb.Append('"');
-        int bs = 0;
-        foreach (char c in s)
+        if (_loaded)
         {
-            if (c == '\\') { bs++; continue; }
-            if (c == '"') { sb.Append('\\', bs * 2 + 1).Append('"'); bs = 0; }
-            else { if (bs > 0) { sb.Append('\\', bs); bs = 0; } sb.Append(c); }
+            try { NativeEngine.cancel(); } catch { }
+            try { NativeEngine.register_callback(null); } catch { }
         }
-        if (bs > 0) sb.Append('\\', bs * 2);
-        return sb.Append('"').ToString();
     }
 
-    private static string? GetArgValue(string[] args, string flag)
+    private static string? ArgVal(string[] args, string flag)
     {
         for (int i = 0; i < args.Length - 1; i++)
             if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))

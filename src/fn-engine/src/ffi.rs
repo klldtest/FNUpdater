@@ -10,8 +10,8 @@ use std::time::Instant;
 use serde_json::json;
 
 use crate::auth::{
-    authenticate_device_code, check_epic_status, check_lightswitch, launch_fortnite,
-    list_accounts_summary, resolve_launch_exe,
+    check_epic_status, check_lightswitch, launch_fortnite, list_accounts as auth_list_accounts,
+    login_device as auth_login_device, resolve_launch_exe,
 };
 use crate::constants::{BASE_TAGS, SPACE_MARGIN};
 use crate::download::{
@@ -26,14 +26,14 @@ use crate::util::{
     sha1_file, EventCallback,
 };
 
-fn read_c_string(ptr: *const c_char) -> String {
+fn read_cstr(ptr: *const c_char) -> String {
     if ptr.is_null() {
         return String::new();
     }
     unsafe { CStr::from_ptr(ptr).to_string_lossy().into_owned() }
 }
 
-fn to_json_c_string(val: &serde_json::Value) -> *mut c_char {
+fn json_cstr(val: &serde_json::Value) -> *mut c_char {
     let serialized = serde_json::to_string(val).unwrap_or_else(|_| r#"{"ok":false}"#.to_string());
     match CString::new(serialized) {
         Ok(cs) => cs.into_raw(),
@@ -90,9 +90,24 @@ pub extern "C" fn reset_cancel() {
     crate::util::reset_cancel();
 }
 
+fn space(dir: &Path, plan: &crate::manifest::Plan) -> u64 {
+    let mut delta: u64 = 0;
+    let mut max_file: u64 = 0;
+    for fm in &plan.need {
+        let cur = safe_join(dir, &fm.filename)
+            .ok()
+            .and_then(|p| fs::metadata(p).ok())
+            .map(|m| m.len())
+            .unwrap_or(0);
+        delta = delta.saturating_add(fm.file_size.saturating_sub(cur));
+        max_file = max_file.max(fm.file_size);
+    }
+    delta.saturating_add(max_file).min(plan.need_bytes)
+}
+
 #[no_mangle]
 pub extern "C" fn check(install_dir: *const c_char) -> c_int {
-    let dir_s = read_c_string(install_dir);
+    let dir_s = read_cstr(install_dir);
     run_guarded(|| {
         let dir = Path::new(&dir_s);
         phase("auth", "Connecting to Epic Games...");
@@ -114,6 +129,7 @@ pub extern "C" fn check(install_dir: *const c_char) -> c_int {
             false,
         );
         let old_state = load_state(dir).unwrap_or_default();
+        let req = space(dir, &plan);
         let free = disk_free_for(dir);
         let (launch_exe_path, shipping_ok, _, launch_rel) =
             resolve_launch_exe(dir, "auto", Some(&info.manifest));
@@ -178,7 +194,7 @@ pub extern "C" fn check(install_dir: *const c_char) -> c_int {
             "extras_files": plan.extras_files,
             "extras_bytes": plan.extras_bytes,
             "free_bytes": free,
-            "enough_space": free >= plan.need_bytes + if needs_verify { SPACE_MARGIN } else { 0 },
+            "enough_space": free >= req + if needs_verify { SPACE_MARGIN } else { 0 },
             "up_to_date": up_to_date,
             "needs_update": !up_to_date,
             "can_launch": can_launch,
@@ -196,7 +212,7 @@ pub extern "C" fn update(
     clean_extras: c_int,
     force_verify: c_int,
 ) -> c_int {
-    let dir_s = read_c_string(install_dir);
+    let dir_s = read_cstr(install_dir);
     let w = (workers as usize).clamp(1, 32);
     run_guarded(|| {
         let dir = Path::new(&dir_s);
@@ -244,7 +260,7 @@ pub extern "C" fn update(
         ));
 
         if !plan.need.is_empty() || !plan.candidates.is_empty() {
-            check_space_for(dir, plan.need_bytes)?;
+            check_space_for(dir, space(dir, &plan))?;
         }
 
         run_update(
@@ -265,7 +281,7 @@ pub extern "C" fn update(
 
 #[no_mangle]
 pub extern "C" fn list(install_dir: *const c_char) -> c_int {
-    let dir_s = read_c_string(install_dir);
+    let dir_s = read_cstr(install_dir);
     run_guarded(|| {
         let dir = Path::new(&dir_s);
         phase("auth", "Connecting to Epic Games...");
@@ -326,8 +342,8 @@ pub extern "C" fn download_file(
     file_name: *const c_char,
     workers: c_int,
 ) -> c_int {
-    let dir_s = read_c_string(install_dir);
-    let fname_s = read_c_string(file_name);
+    let dir_s = read_cstr(install_dir);
+    let fname_s = read_cstr(file_name);
     let w = (workers as usize).clamp(1, 32);
     run_guarded(|| {
         let dir = Path::new(&dir_s);
@@ -438,7 +454,7 @@ pub extern "C" fn download_file(
 
 #[no_mangle]
 pub extern "C" fn clean(install_dir: *const c_char, apply: c_int) -> c_int {
-    let dir_s = read_c_string(install_dir);
+    let dir_s = read_cstr(install_dir);
     run_guarded(|| {
         let dir = Path::new(&dir_s);
         phase("auth", "Connecting to Epic Games...");
@@ -511,7 +527,7 @@ pub extern "C" fn clean(install_dir: *const c_char, apply: c_int) -> c_int {
 
 #[no_mangle]
 pub extern "C" fn uninstall(install_dir: *const c_char) -> c_int {
-    let dir_s = read_c_string(install_dir);
+    let dir_s = read_cstr(install_dir);
     run_guarded(|| crate::uninstall::uninstall(Path::new(&dir_s)))
 }
 
@@ -540,7 +556,7 @@ pub extern "C" fn tags() -> c_int {
 
 #[no_mangle]
 pub extern "C" fn set_tags(csv_tags: *const c_char) -> c_int {
-    let csv = read_c_string(csv_tags);
+    let csv = read_cstr(csv_tags);
     run_guarded(|| {
         let list: Vec<String> = csv
             .split(',')
@@ -559,7 +575,7 @@ pub extern "C" fn set_tags(csv_tags: *const c_char) -> c_int {
 
 #[no_mangle]
 pub extern "C" fn login_device() -> c_int {
-    run_guarded(authenticate_device_code)
+    run_guarded(auth_login_device)
 }
 
 #[no_mangle]
@@ -569,9 +585,9 @@ pub extern "C" fn launch(
     preferred_exe: *const c_char,
     dry_run: c_int,
 ) -> c_int {
-    let dir_s = read_c_string(install_dir);
-    let loc_s = read_c_string(locale);
-    let exe_s = read_c_string(preferred_exe);
+    let dir_s = read_cstr(install_dir);
+    let loc_s = read_cstr(locale);
+    let exe_s = read_cstr(preferred_exe);
     run_guarded(|| {
         let manifest_opt = fetch_latest_manifest_info()
             .map(|i| i.manifest)
@@ -595,15 +611,15 @@ pub extern "C" fn sync_keyart(
     force: c_int,
     manifest_only: c_int,
 ) -> *mut c_char {
-    let dir_s = read_c_string(install_dir);
-    let asset_s = read_c_string(asset);
-    let cont_s = read_c_string(container);
+    let dir_s = read_cstr(install_dir);
+    let asset_s = read_cstr(asset);
+    let cont_s = read_cstr(container);
     let val = catch_unwind(AssertUnwindSafe(|| {
         crate::keyart::sync_keyart(&dir_s, &asset_s, &cont_s, force != 0, manifest_only != 0)
     }))
     .unwrap_or_else(|_| json!({"ok": false, "updated": false, "error": "Panic in sync_keyart"}));
     clear_manifest_cache();
-    to_json_c_string(&val)
+    json_cstr(&val)
 }
 
 #[no_mangle]
@@ -627,19 +643,19 @@ pub extern "C" fn server_status(prefer_lightswitch: c_int) -> *mut c_char {
     .unwrap_or_else(
         |_| json!({"ok": false, "status": "UNKNOWN", "message": "Panic in server_status"}),
     );
-    to_json_c_string(&val)
+    json_cstr(&val)
 }
 
 #[no_mangle]
 pub extern "C" fn list_accounts() -> *mut c_char {
-    let val = catch_unwind(AssertUnwindSafe(list_accounts_summary))
+    let val = catch_unwind(AssertUnwindSafe(auth_list_accounts))
         .unwrap_or_else(|_| json!({"ok": false, "accounts": []}));
-    to_json_c_string(&val)
+    json_cstr(&val)
 }
 
 #[no_mangle]
 pub extern "C" fn switch_account(account_id: *const c_char) -> *mut c_char {
-    let id = read_c_string(account_id);
+    let id = read_cstr(account_id);
     let val = catch_unwind(AssertUnwindSafe(|| {
         match crate::auth::switch_account(&id) {
             Ok(v) => v,
@@ -647,12 +663,12 @@ pub extern "C" fn switch_account(account_id: *const c_char) -> *mut c_char {
         }
     }))
     .unwrap_or_else(|_| json!({"ok": false, "error": "Panic in switch_account"}));
-    to_json_c_string(&val)
+    json_cstr(&val)
 }
 
 #[no_mangle]
 pub extern "C" fn remove_account(account_id: *const c_char) -> *mut c_char {
-    let id = read_c_string(account_id);
+    let id = read_cstr(account_id);
     let val = catch_unwind(AssertUnwindSafe(|| {
         match crate::auth::remove_account(&id) {
             Ok(v) => v,
@@ -660,7 +676,7 @@ pub extern "C" fn remove_account(account_id: *const c_char) -> *mut c_char {
         }
     }))
     .unwrap_or_else(|_| json!({"ok": false, "error": "Panic in remove_account"}));
-    to_json_c_string(&val)
+    json_cstr(&val)
 }
 
 #[no_mangle]
@@ -668,19 +684,32 @@ pub extern "C" fn fetch_account_avatar(
     account_id: *const c_char,
     install_dir: *const c_char,
 ) -> *mut c_char {
-    let id = read_c_string(account_id);
-    let dir = read_c_string(install_dir);
+    let id = read_cstr(account_id);
+    let dir = read_cstr(install_dir);
     let val = catch_unwind(AssertUnwindSafe(|| {
         crate::auth::fetch_account_avatar(&id, &dir)
     }))
     .unwrap_or_else(|_| json!({"ok": false, "error": "Panic in fetch_account_avatar"}));
     clear_manifest_cache();
-    to_json_c_string(&val)
+    json_cstr(&val)
 }
 
-/// # Safety
-/// `ptr` must be null or a pointer previously returned by this DLL and not yet freed.
 #[no_mangle]
+pub extern "C" fn linux_readiness() -> *mut c_char {
+    let val = catch_unwind(AssertUnwindSafe(crate::linux::check_readiness))
+        .unwrap_or_else(|_| json!({"ok": false, "supported": false, "checks": []}));
+    json_cstr(&val)
+}
+
+#[no_mangle]
+pub extern "C" fn install_linux_runner() -> *mut c_char {
+    let val = catch_unwind(AssertUnwindSafe(crate::linux::install_runner_json))
+        .unwrap_or_else(|_| json!({"ok": false, "error": "Panic in install_linux_runner"}));
+    json_cstr(&val)
+}
+
+#[no_mangle]
+#[allow(clippy::missing_safety_doc)]
 pub unsafe extern "C" fn free_string(ptr: *mut c_char) {
     if !ptr.is_null() {
         let _ = unsafe { CString::from_raw(ptr) };

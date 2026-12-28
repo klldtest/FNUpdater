@@ -1,44 +1,27 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.IO;
 using System.Runtime.CompilerServices;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
+using Avalonia.Media;
+using Avalonia.Styling;
 
 namespace FNUpdater;
 
 public sealed class AppSettings
 {
-    public string install_path { get; set; } = @"C:\Epic Games\Fortnite";
+    public string install_path { get; set; } = OperatingSystem.IsWindows()
+        ? @"C:\Epic Games\Fortnite"
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Games", "Fortnite");
     public bool clean_extras { get; set; }
     public int workers { get; set; } = 16;
     public string locale { get; set; } = "en";
     public string launch_exe { get; set; } = "auto";
     public bool library_enabled { get; set; } = false;
-}
-
-public sealed record GameIdentity(
-    string ProviderId,
-    string Namespace,
-    string CatalogItemId,
-    string AppName)
-{
-    public static readonly GameIdentity Fortnite = new(
-        "epic",
-        "fn",
-        "4fe75bbc5a674f4f9b356b5c90567da5",
-        "Fortnite");
-}
-
-public sealed class InstalledGameRecord
-{
-    public required GameIdentity Identity { get; init; }
-    public string InstallDir { get; set; } = "";
-    public string BuildVersion { get; set; } = "";
-    public string LaunchExe { get; set; } = "";
-    public string LaunchCommand { get; set; } = "";
-    public List<string> InstallTags { get; set; } = new();
+    public string linux_runner { get; set; } = "";
+    public string linux_prefix { get; set; } = "";
+    public string linux_proton { get; set; } = "GE-Proton";
 }
 
 public sealed class TagItem : INotifyPropertyChanged
@@ -59,7 +42,7 @@ public sealed class TagItem : INotifyPropertyChanged
 
     public string RoleText => Default ? "CORE" : "OPT";
     public string SizeText => Fmt.BytesShort(Bytes);
-    public SolidColorBrush RoleBrush => Default
+    public IBrush RoleBrush => Default
         ? new SolidColorBrush(Color.FromRgb(108, 203, 95))
         : new SolidColorBrush(Color.FromRgb(96, 205, 255));
 
@@ -90,10 +73,8 @@ public sealed class ComponentItem : INotifyPropertyChanged
     }
 
     public bool IsEditable => !Required;
-    public Visibility LockVisibility => Required ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility OptionalToggleVisibility => Required ? Visibility.Collapsed : Visibility.Visible;
     public string BadgeText => Required ? "(Required)" : (Partial ? "(Partial)" : "");
-    public SolidColorBrush BadgeBrush => Required
+    public IBrush BadgeBrush => Required
         ? new SolidColorBrush(Color.FromRgb(147, 147, 155))
         : new SolidColorBrush(Color.FromRgb(217, 161, 54));
     public string SizeText => Fmt.BytesShort(Bytes);
@@ -117,13 +98,13 @@ public sealed class ManifestFileItem
     public string TagsText => Tags.Count > 0 ? string.Join(", ", Tags) : "untagged";
     public string SelectedText => Selected ? "YES" : "NO";
     public string OnDiskText => OnDisk ? "ON DISK" : "MISSING";
-    public SolidColorBrush SelectedBrush => Selected
+    public IBrush SelectedBrush => Selected
         ? new SolidColorBrush(Color.FromRgb(108, 203, 95))
         : new SolidColorBrush(Color.FromRgb(150, 150, 158));
-    public SolidColorBrush OnDiskBrush => OnDisk
+    public IBrush OnDiskBrush => OnDisk
         ? new SolidColorBrush(Color.FromRgb(96, 205, 255))
         : new SolidColorBrush(Color.FromRgb(235, 118, 110));
-    public SolidColorBrush RowTextBrush => Selected
+    public IBrush RowTextBrush => Selected
         ? new SolidColorBrush(Color.FromRgb(230, 230, 234))
         : new SolidColorBrush(Color.FromRgb(152, 152, 160));
 }
@@ -160,7 +141,7 @@ internal static class Fmt
     public static string ShortenBuild(string version) =>
         string.IsNullOrEmpty(version) ? "Unknown" : version.Replace("++Fortnite+", "").Replace("-Windows", "");
 
-    public static string ShortenBuildCompact(string version)
+    public static string ShortBuild(string version)
     {
         if (string.IsNullOrEmpty(version)) return "Unknown";
         string s = ShortenBuild(version);
@@ -169,7 +150,7 @@ internal static class Fmt
         return s.Replace("Release-", "");
     }
 
-    public static string GetInitials(string name)
+    public static string Initials(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return "?";
         string cleaned = name.Trim().TrimEnd('.');
@@ -179,23 +160,42 @@ internal static class Fmt
             return $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[1][0])}";
         return cleaned.Length >= 2 ? cleaned.Substring(0, 2).ToUpperInvariant() : cleaned.ToUpperInvariant();
     }
+}
 
-    public static BitmapImage? LoadAsset(string fileName)
+internal static class UiAnim
+{
+    public static void FadeIn(Visual? target, double fromY = 8, int ms = 170)
     {
-        try
+        if (target == null) return;
+        if (target.RenderTransform is not TranslateTransform)
+            target.RenderTransform = new TranslateTransform();
+        var anim = new Animation
         {
-            var uri = new Uri($"pack://application:,,,/Assets/{fileName}", UriKind.Absolute);
-            var info = Application.GetResourceStream(uri);
-            if (info?.Stream == null) return null;
-            using var stream = info.Stream;
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.StreamSource = stream;
-            bmp.EndInit();
-            bmp.Freeze();
-            return bmp;
-        }
-        catch { return null; }
+            Duration = TimeSpan.FromMilliseconds(ms),
+            Easing = new CubicEaseOut(),
+            FillMode = FillMode.Forward,
+            Children =
+            {
+                new KeyFrame
+                {
+                    Cue = new Cue(0d),
+                    Setters =
+                    {
+                        new Setter(Visual.OpacityProperty, 0d),
+                        new Setter(TranslateTransform.YProperty, fromY),
+                    }
+                },
+                new KeyFrame
+                {
+                    Cue = new Cue(1d),
+                    Setters =
+                    {
+                        new Setter(Visual.OpacityProperty, 1d),
+                        new Setter(TranslateTransform.YProperty, 0d),
+                    }
+                }
+            }
+        };
+        _ = anim.RunAsync(target);
     }
 }

@@ -90,35 +90,124 @@ jobs:
           Write-Host "=== MSI EXTRACTED FILES ($($extracted.Count)) ==="
           $extracted | ForEach-Object { Write-Host $_.FullName.Substring($verifyDir.Length + 1) }
           $names = $extracted.Name
-          foreach ($req in @("FNUpdater.exe", "fn_engine.dll", "PresentationNative_cor3.dll", "wpfgfx_cor3.dll")) {
+          foreach ($req in @("FNUpdater.exe", "fn_engine.dll", "libSkiaSharp.dll")) {
             if ($names -notcontains $req) { throw "MSI is missing required file: $req" }
           }
           Remove-Item $verifyDir -Recurse -Force
 
-      - name: Upload unsigned MSI artifact
+      - name: Upload MSI artifact
         id: upload-unsigned
         uses: actions/upload-artifact@v6
         with:
           name: fnupdater-unsigned-msi
           path: ${{ env.MSI_PATH }}
 
-      # Uncomment after SignPath Foundation approves the repository and you add:
-      #   Secret:   SIGNPATH_API_TOKEN
-      #   Variable: SIGNPATH_ORGANIZATION_ID
-      #
-      # - name: Submit signing request to SignPath Foundation
-      #   uses: signpath/github-action-submit-signing-request@v3
-      #   with:
-      #     api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
-      #     organization-id: '${{ vars.SIGNPATH_ORGANIZATION_ID }}'
-      #     project-slug: 'fnupdater'
-      #     signing-policy-slug: 'release-signing'
-      #     github-artifact-id: '${{ steps.upload-unsigned.outputs.artifact-id }}'
-      #     wait-for-completion: true
-      #     output-artifact-directory: 'dist-signed'
-
-      - name: Attach MSI to GitHub Release (on tag push)
+      - name: Attach MSI to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ env.MSI_PATH }}
+
+  build-linux:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 9 SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Build native Rust engine (libfn_engine.so)
+        shell: bash
+        run: |
+          cd src/fn-engine
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+          cargo build --release
+          mkdir -p ../../native
+          cp target/release/libfn_engine.so ../../native/libfn_engine.so
+
+      - name: Publish FNUpdater (linux-x64 self-contained)
+        shell: bash
+        run: |
+          dotnet publish src/FNUpdater.App/FNUpdater.csproj \
+            -c Release -r linux-x64 --self-contained true \
+            -p:DebugType=none \
+            -p:DebugSymbols=false \
+            -o dist/linux-stage --nologo
+          cp native/libfn_engine.so dist/linux-stage/libfn_engine.so
+          if [ -f src/FNUpdater.App/Assets/fnupdater.png ]; then
+            cp src/FNUpdater.App/Assets/fnupdater.png dist/linux-stage/fnupdater.png
+          fi
+          chmod +x dist/linux-stage/FNUpdater
+
+      - name: Package Linux tarball and Debian (.deb)
+        shell: bash
+        run: |
+          VER=$(grep -oPm1 "(?<=<Version>)[^<]+" src/FNUpdater.App/FNUpdater.csproj)
+          TAR="dist/FNUpdater-${VER}-linux-x64.tar.gz"
+          DEB="dist/FNUpdater-${VER}-linux-amd64.deb"
+          tar -czf "$TAR" -C dist/linux-stage .
+
+          PKG_ROOT="dist/deb-root"
+          rm -rf "$PKG_ROOT"
+          mkdir -p "$PKG_ROOT/DEBIAN" \
+                   "$PKG_ROOT/opt/fnupdater" \
+                   "$PKG_ROOT/usr/bin" \
+                   "$PKG_ROOT/usr/share/applications" \
+                   "$PKG_ROOT/usr/share/icons/hicolor/256x256/apps"
+          cp -r dist/linux-stage/* "$PKG_ROOT/opt/fnupdater/"
+          ln -sf /opt/fnupdater/FNUpdater "$PKG_ROOT/usr/bin/fnupdater"
+          if [ -f "$PKG_ROOT/opt/fnupdater/fnupdater.png" ]; then
+            cp "$PKG_ROOT/opt/fnupdater/fnupdater.png" "$PKG_ROOT/usr/share/icons/hicolor/256x256/apps/fnupdater.png"
+          fi
+          {
+            echo "[Desktop Entry]"
+            echo "Type=Application"
+            echo "Name=FNUpdater"
+            echo "Comment=Lightweight Fortnite launcher and updater"
+            echo "Exec=/opt/fnupdater/FNUpdater"
+            echo "Icon=fnupdater"
+            echo "Terminal=false"
+            echo "Categories=Game;Utility;"
+          } > "$PKG_ROOT/usr/share/applications/fnupdater.desktop"
+
+          {
+            echo "Package: fnupdater"
+            echo "Version: ${VER}"
+            echo "Section: games"
+            echo "Priority: optional"
+            echo "Architecture: amd64"
+            echo "Maintainer: FNUpdater <noreply@github.com>"
+            echo "Depends: libc6 (>= 2.35), libfontconfig1, libfreetype6, libx11-6, python3"
+            echo "Description: Lightweight Fortnite launcher and updater"
+            echo " Fast cross-platform Fortnite downloader, verifier, and launcher."
+          } > "$PKG_ROOT/DEBIAN/control"
+
+          dpkg-deb --build --root-owner-group "$PKG_ROOT" "$DEB"
+          echo "LINUX_TAR=$TAR" >> "$GITHUB_ENV"
+          echo "LINUX_DEB=$DEB" >> "$GITHUB_ENV"
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: fnupdater-linux-x64
+          path: |
+            ${{ env.LINUX_TAR }}
+            ${{ env.LINUX_DEB }}
+
+      - name: Attach Linux packages to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ env.LINUX_TAR }}
+            ${{ env.LINUX_DEB }}

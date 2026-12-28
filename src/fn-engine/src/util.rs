@@ -2,6 +2,8 @@ use std::ffi::CString;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::os::raw::c_char;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock};
@@ -17,7 +19,7 @@ pub type EventCallback = extern "C" fn(*const c_char);
 
 static STOP_FLAG: AtomicBool = AtomicBool::new(false);
 static CALLBACK: Lazy<RwLock<Option<EventCallback>>> = Lazy::new(|| RwLock::new(None));
-static LAST_EVENTS_LOCK: Lazy<Mutex<()>> = Lazy::new(|| Mutex::new(()));
+static EMIT_LOCK: Lazy<Mutex<()>> = Lazy::new(|| Mutex::new(()));
 
 pub fn set_callback(cb: Option<EventCallback>) {
     if let Ok(mut guard) = CALLBACK.write() {
@@ -39,7 +41,7 @@ pub fn is_cancelled() -> bool {
 
 pub fn emit(val: Value) {
     let cb_opt = CALLBACK.read().ok().and_then(|g| *g);
-    let _guard = LAST_EVENTS_LOCK.lock().ok();
+    let _guard = EMIT_LOCK.lock().ok();
     if let Some(cb) = cb_opt {
         if let Ok(s) = serde_json::to_string(&val) {
             if let Ok(cs) = CString::new(s) {
@@ -70,17 +72,37 @@ pub fn phase(name: &str, message: &str) {
 }
 
 pub fn local_dir() -> PathBuf {
-    if let Ok(la) = std::env::var("LOCALAPPDATA") {
-        if !la.trim().is_empty() {
-            return PathBuf::from(la).join("FNUpdater");
+    #[cfg(windows)]
+    {
+        if let Ok(la) = std::env::var("LOCALAPPDATA") {
+            if !la.trim().is_empty() {
+                return PathBuf::from(la).join("FNUpdater");
+            }
         }
-    }
-    if let Ok(home) = std::env::var("USERPROFILE") {
-        if !home.trim().is_empty() {
-            return PathBuf::from(home).join("FNUpdater");
+        if let Ok(home) = std::env::var("USERPROFILE") {
+            if !home.trim().is_empty() {
+                return PathBuf::from(home).join("FNUpdater");
+            }
         }
+        PathBuf::from("FNUpdater")
     }
-    PathBuf::from("FNUpdater")
+    #[cfg(not(windows))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+            if !xdg.trim().is_empty() {
+                return PathBuf::from(xdg).join("FNUpdater");
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            if !home.trim().is_empty() {
+                return PathBuf::from(home)
+                    .join(".local")
+                    .join("share")
+                    .join("FNUpdater");
+            }
+        }
+        PathBuf::from("FNUpdater")
+    }
 }
 
 pub fn cache_dir() -> PathBuf {
@@ -110,14 +132,13 @@ pub fn now_epoch() -> f64 {
         .unwrap_or(0.0)
 }
 
-pub fn now_timestamp_str() -> String {
+pub fn now_timestamp() -> String {
     let secs = now_epoch() as i64;
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);
     let hour = rem / 3600;
     let minute = (rem % 3600) / 60;
     let second = rem % 60;
-    // Civil date from days since Unix epoch (Howard Hinnant algorithm)
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
     let doe = (z - era * 146_097) as u64;
@@ -289,8 +310,17 @@ pub fn write_dpapi_json<T: Serialize>(path: &Path, obj: &T) -> Result<(), String
     }
     #[cfg(not(windows))]
     {
+        #[cfg(unix)]
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+        }
         let res = atomic_write_bytes(path, &plain).map_err(|e| format!("Write error: {e}"));
         wipe_vec(&mut plain);
+        #[cfg(unix)]
+        if res.is_ok() {
+            let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+        }
         res
     }
 }
@@ -313,13 +343,11 @@ pub fn read_dpapi_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_slice(&raw).ok()
 }
 
-/// Read a legacy plaintext or DPAPI-protected auth.json strictly for one-time migration.
 pub fn read_auth_json<T: DeserializeOwned>() -> Option<T> {
     read_dpapi_json(&auth_file())
 }
 
-/// Restrict an external identifier (account ID, skin ID) to safe filename characters.
-pub fn sanitize_identifier(raw: &str) -> String {
+pub fn sanitize_id(raw: &str) -> String {
     raw.chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
         .collect()
@@ -457,6 +485,33 @@ pub fn disk_free_for(install_dir: &Path) -> u64 {
             unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, &mut total, &mut total_free) };
         if ok != 0 {
             return avail;
+        }
+    }
+    #[cfg(unix)]
+    {
+        let mut p = install_dir.to_path_buf();
+        while !p.exists() {
+            match p.parent() {
+                Some(parent) if parent != p => p = parent.to_path_buf(),
+                _ => break,
+            }
+        }
+        if let Ok(out) = std::process::Command::new("df")
+            .args(["-Pk", "--"])
+            .arg(&p)
+            .output()
+        {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                if let Some(line) = text.lines().nth(1) {
+                    let cols: Vec<&str> = line.split_whitespace().collect();
+                    if cols.len() >= 4 {
+                        if let Ok(kb) = cols[3].parse::<u64>() {
+                            return kb.saturating_mul(1024);
+                        }
+                    }
+                }
+            }
         }
     }
     let _ = install_dir;

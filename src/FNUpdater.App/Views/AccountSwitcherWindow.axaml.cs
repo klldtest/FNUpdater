@@ -1,11 +1,14 @@
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
-using System.Windows.Shapes;
-using Wpf.Ui.Controls;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using FluentIcons.Avalonia;
+using FluentIcons.Common;
 
 namespace FNUpdater;
 
@@ -16,28 +19,26 @@ public enum AccountSwitcherAction
     AddAccount,
 }
 
-public partial class AccountSwitcherWindow : Window
+public sealed partial class AccountSwitcherWindow : Window
 {
     public AccountSwitcherAction ResultAction { get; private set; } = AccountSwitcherAction.None;
     public string SelectedDisplayName { get; private set; } = "";
     public bool RemovedActive { get; private set; }
     private readonly string _installDir;
 
-    public AccountSwitcherWindow(string installDir = "")
+    public AccountSwitcherWindow() : this("") { }
+
+    public AccountSwitcherWindow(string installDir)
     {
         _installDir = installDir ?? "";
         InitializeComponent();
+        if (OperatingSystem.IsLinux() && Content is Border rootBd)
+        {
+            rootBd.Margin = new Thickness(0);
+            rootBd.BoxShadow = default;
+        }
         BuildCards();
-        Loaded += (_, _) => PlayEntrance();
-    }
-
-    private void PlayEntrance()
-    {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        RootHost.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease });
-        RootShift.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+        Opened += (_, _) => UiAnim.FadeIn(Content as Visual);
     }
 
     private void BuildCards()
@@ -74,27 +75,46 @@ public partial class AccountSwitcherWindow : Window
             Background = idleBg,
             BorderBrush = idleBorder,
             BorderThickness = new Thickness(1),
-            Cursor = Cursors.Hand,
+            Cursor = new Cursor(StandardCursorType.Hand),
             Padding = new Thickness(10),
         };
 
         var root = new Grid();
 
-        var removeBtn = CreateMiniCloseButton();
-        removeBtn.Opacity = 0;
-        removeBtn.ToolTip = "Remove account";
-        removeBtn.Click += (_, e) =>
+        var removeBtn = new Button
+        {
+            Width = 22,
+            Height = 22,
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Opacity = 0,
+            Content = new TextBlock
+            {
+                Text = "\u2715",
+                FontSize = 10,
+                Foreground = new SolidColorBrush(Color.FromRgb(166, 166, 166)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        ToolTip.SetTip(removeBtn, "Remove account");
+        removeBtn.Click += async (_, e) =>
         {
             e.Handled = true;
-            if (EpicDialog.ShowConfirm(
-                    this,
-                    "Remove Account",
-                    $"Remove saved account \"{displayName}\" from FNUpdater?",
-                    primaryText: "Remove",
-                    dangerPrimary: true))
+            bool ok = await EpicDialog.ShowAsync(
+                this,
+                "Remove Account",
+                $"Remove saved account \"{displayName}\" from FNUpdater?",
+                primaryText: "Remove",
+                cancelText: "Cancel",
+                danger: true);
+            if (ok)
             {
                 EngineService.RemoveAccount(accountId);
-                AvatarCacheService.Invalidate(accountId);
                 if (active) RemovedActive = true;
                 BuildCards();
             }
@@ -108,25 +128,30 @@ public partial class AccountSwitcherWindow : Window
         };
 
         var avatarGrid = new Grid();
-        var initialsTxt = new System.Windows.Controls.TextBlock
+        var initialsTxt = new TextBlock
         {
-            Text = Fmt.GetInitials(displayName),
+            Text = Fmt.Initials(displayName),
             FontSize = 15.5,
-            FontWeight = FontWeights.SemiBold,
+            FontWeight = FontWeight.SemiBold,
             Foreground = Brushes.White,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
         avatarGrid.Children.Add(initialsTxt);
-        var avatarImgEllipse = new Ellipse
+
+        var imgHost = new Border
         {
             Width = 46,
             Height = 46,
-            Visibility = Visibility.Collapsed,
+            CornerRadius = new CornerRadius(23),
+            ClipToBounds = true,
+            IsVisible = false,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        avatarGrid.Children.Add(avatarImgEllipse);
+        var avatarImg = new Image { Width = 46, Height = 46, Stretch = Stretch.UniformToFill };
+        imgHost.Child = avatarImg;
+        avatarGrid.Children.Add(imgHost);
 
         var avatar = new Border
         {
@@ -141,21 +166,20 @@ public partial class AccountSwitcherWindow : Window
             Child = avatarGrid,
         };
 
-        var instantBmp = AvatarCacheService.LoadCached(accountId);
+        var instantBmp = AvatarCache.LoadCached(accountId);
         if (instantBmp != null)
         {
-            avatarImgEllipse.Fill = new ImageBrush(instantBmp) { Stretch = Stretch.UniformToFill };
-            avatarImgEllipse.Visibility = Visibility.Visible;
-            initialsTxt.Visibility = Visibility.Collapsed;
+            avatarImg.Source = instantBmp;
+            imgHost.IsVisible = true;
+            initialsTxt.IsVisible = false;
         }
+        _ = LoadCardAvatarAsync(accountId, avatarImg, imgHost, initialsTxt);
 
-        _ = LoadCardAvatarAsync(accountId, avatarImgEllipse, initialsTxt);
-
-        var nameTxt = new System.Windows.Controls.TextBlock
+        var nameTxt = new TextBlock
         {
             Text = displayName,
             FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
+            FontWeight = FontWeight.SemiBold,
             Foreground = new SolidColorBrush(Color.FromRgb(242, 242, 242)),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxWidth = 112,
@@ -172,7 +196,7 @@ public partial class AccountSwitcherWindow : Window
             Margin = new Thickness(0, 0, 5, 0),
             VerticalAlignment = VerticalAlignment.Center,
         });
-        statusRow.Children.Add(new System.Windows.Controls.TextBlock
+        statusRow.Children.Add(new TextBlock
         {
             Text = active ? "Active" : "Saved",
             FontSize = 11,
@@ -186,7 +210,7 @@ public partial class AccountSwitcherWindow : Window
         root.Children.Add(removeBtn);
         border.Child = root;
 
-        border.MouseEnter += (_, _) =>
+        border.PointerEntered += (_, _) =>
         {
             removeBtn.Opacity = 1;
             if (!active)
@@ -195,7 +219,7 @@ public partial class AccountSwitcherWindow : Window
                 border.BorderBrush = hoverBorder;
             }
         };
-        border.MouseLeave += (_, _) =>
+        border.PointerExited += (_, _) =>
         {
             removeBtn.Opacity = 0;
             if (!active)
@@ -204,8 +228,9 @@ public partial class AccountSwitcherWindow : Window
                 border.BorderBrush = idleBorder;
             }
         };
-        border.MouseLeftButtonUp += (_, _) =>
+        border.PointerPressed += (_, e) =>
         {
+            if (e.Source == removeBtn || !e.GetCurrentPoint(border).Properties.IsLeftButtonPressed) return;
             if (active) { Close(); return; }
             var sw = EngineService.SwitchAccount(accountId);
             if (sw is JsonElement r && r.TryGetProperty("ok", out var okEl) && okEl.GetBoolean())
@@ -219,53 +244,30 @@ public partial class AccountSwitcherWindow : Window
         return border;
     }
 
-    private async Task LoadCardAvatarAsync(string accountId, Ellipse target, System.Windows.Controls.TextBlock initials)
+    private async Task LoadCardAvatarAsync(string accountId, Image target, Border host, TextBlock initials)
     {
         try
         {
-            var (bmp, cached) = await AvatarCacheService.RefreshAsync(accountId, _installDir);
-            if (bmp == null) return;
-            if (cached && target.Visibility == Visibility.Visible) return;
-            await Dispatcher.InvokeAsync(() =>
+            var res = await EngineService.FetchAvatarAsync(accountId, _installDir);
+            if (res is JsonElement el && el.TryGetProperty("ok", out var okEl) && okEl.GetBoolean())
             {
-                target.Fill = new ImageBrush(bmp) { Stretch = Stretch.UniformToFill };
-                target.Visibility = Visibility.Visible;
-                initials.Visibility = Visibility.Collapsed;
-            });
+                string path = el.TryGetProperty("path", out var pEl) ? pEl.GetString() ?? "" : "";
+                if (File.Exists(path))
+                {
+                    var bmp = AvatarCache.Decode(path);
+                    if (bmp != null)
+                    {
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            target.Source = bmp;
+                            host.IsVisible = true;
+                            initials.IsVisible = false;
+                        });
+                    }
+                }
+            }
         }
         catch { }
-    }
-
-    private static System.Windows.Controls.Button CreateMiniCloseButton()
-    {
-        var btn = new System.Windows.Controls.Button
-        {
-            Width = 22,
-            Height = 22,
-            Padding = new Thickness(0),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Cursor = Cursors.Hand,
-        };
-        var tpl = new ControlTemplate(typeof(System.Windows.Controls.Button));
-        var bg = new FrameworkElementFactory(typeof(Border), "Bg");
-        bg.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        bg.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
-        var txt = new FrameworkElementFactory(typeof(System.Windows.Controls.TextBlock));
-        txt.SetValue(System.Windows.Controls.TextBlock.TextProperty, "\u2715");
-        txt.SetValue(System.Windows.Controls.TextBlock.FontSizeProperty, 10.0);
-        txt.SetValue(System.Windows.Controls.TextBlock.ForegroundProperty, new SolidColorBrush(Color.FromRgb(166, 166, 166)));
-        txt.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        txt.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-        bg.AppendChild(txt);
-        tpl.VisualTree = bg;
-        var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), "Bg"));
-        tpl.Triggers.Add(hover);
-        btn.Template = tpl;
-        return btn;
     }
 
     private Border CreateAddAccountCard()
@@ -284,7 +286,7 @@ public partial class AccountSwitcherWindow : Window
             Background = idleBg,
             BorderBrush = idleBorder,
             BorderThickness = new Thickness(1),
-            Cursor = Cursors.Hand,
+            Cursor = new Cursor(StandardCursorType.Hand),
             Padding = new Thickness(10),
         };
 
@@ -305,23 +307,24 @@ public partial class AccountSwitcherWindow : Window
             Margin = new Thickness(0, 0, 0, 10),
             Child = new SymbolIcon
             {
-                Symbol = SymbolRegular.Add24,
+                Symbol = Symbol.Add,
+                IconVariant = IconVariant.Regular,
                 FontSize = 20,
                 Foreground = Brushes.White,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             }
         });
-        stack.Children.Add(new System.Windows.Controls.TextBlock
+        stack.Children.Add(new TextBlock
         {
             Text = "Add Account",
             FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
+            FontWeight = FontWeight.SemiBold,
             Foreground = new SolidColorBrush(Color.FromRgb(242, 242, 242)),
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 0, 0, 4),
         });
-        stack.Children.Add(new System.Windows.Controls.TextBlock
+        stack.Children.Add(new TextBlock
         {
             Text = "Sign in with Epic",
             FontSize = 11,
@@ -330,18 +333,19 @@ public partial class AccountSwitcherWindow : Window
         });
         border.Child = stack;
 
-        border.MouseEnter += (_, _) =>
+        border.PointerEntered += (_, _) =>
         {
             border.Background = hoverBg;
             border.BorderBrush = hoverBorder;
         };
-        border.MouseLeave += (_, _) =>
+        border.PointerExited += (_, _) =>
         {
             border.Background = idleBg;
             border.BorderBrush = idleBorder;
         };
-        border.MouseLeftButtonUp += (_, _) =>
+        border.PointerPressed += (_, e) =>
         {
+            if (!e.GetCurrentPoint(border).Properties.IsLeftButtonPressed) return;
             ResultAction = AccountSwitcherAction.AddAccount;
             Close();
         };
@@ -349,15 +353,16 @@ public partial class AccountSwitcherWindow : Window
         return border;
     }
 
-    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    private void Window_KeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape) { e.Handled = true; Close(); }
     }
 
-    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void Drag_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.LeftButton == MouseButtonState.Pressed) DragMove();
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            BeginMoveDrag(e);
     }
 
-    private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
+    private void BtnClose_Click(object? sender, RoutedEventArgs e) => Close();
 }

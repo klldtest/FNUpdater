@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
@@ -9,16 +11,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::constants::{
-    DEVICE_AUTHORIZATION_URL, DEVICE_AUTH_CREATE_URL_PREFIX, DEVICE_AUTH_CREATE_URL_SUFFIX,
-    DEVICE_OAUTH_BASIC, EOS_AUTH_URL, EOS_LOCKER_BASE_URL, EPIC_STATUS_URL, EXCHANGE_URL,
-    FORTNITE_DEPLOYMENT_ID, FORTNITE_PC_OAUTH_BASIC, GAME_PROCESS_NAMES, GAME_SHIPPING_REL,
-    LAUNCHER_OAUTH_BASIC, LAUNCH_EXE_REL_CANDIDATES, LIBRARY_ITEMS_URL, LIGHTSWITCH_URL, OAUTH_URL,
-    WINDOWS_ASSETS_URL,
+    DEVICE_AUTH_PREFIX, DEVICE_AUTH_SUFFIX, DEVICE_AUTH_URL, DEVICE_OAUTH_BASIC, EOS_AUTH_URL,
+    EOS_LOCKER_BASE_URL, EPIC_STATUS_URL, EXCHANGE_URL, FORTNITE_DEPLOYMENT_ID,
+    FORTNITE_PC_OAUTH_BASIC, GAME_PROCESSES, GAME_SHIPPING_REL, LAUNCHER_OAUTH_BASIC,
+    LAUNCH_CANDIDATES, LIBRARY_ITEMS_URL, LIGHTSWITCH_URL, OAUTH_URL, WINDOWS_ASSETS_URL,
 };
 use crate::manifest::Manifest;
 use crate::util::{
-    accounts_file, auth_file, emit, http_client, is_cancelled, log, now_epoch, now_timestamp_str,
-    phase, read_auth_json, read_dpapi_json, safe_join, sanitize_identifier, write_dpapi_json,
+    accounts_file, auth_file, emit, http_client, is_cancelled, log, now_epoch, now_timestamp,
+    phase, read_auth_json, read_dpapi_json, safe_join, sanitize_id, write_dpapi_json,
 };
 
 #[cfg(windows)]
@@ -103,7 +104,7 @@ fn save_auth_with_device(token_json: &Value, device_auth: Option<&DeviceAuth>) {
         Some(m) => m.clone(),
         None => return,
     };
-    data.insert("saved_at".to_string(), Value::String(now_timestamp_str()));
+    data.insert("saved_at".to_string(), Value::String(now_timestamp()));
     if let Some(da) = device_auth {
         data.insert(
             "device_auth".to_string(),
@@ -159,7 +160,7 @@ fn upsert_account_store(val: &Value) {
     let _ = write_dpapi_json(&accounts_file(), &store);
 }
 
-pub fn list_accounts_summary() -> Value {
+pub fn list_accounts() -> Value {
     let store = load_account_store();
     let mut items = Vec::new();
     for (aid, val) in &store.accounts {
@@ -180,7 +181,6 @@ pub fn list_accounts_summary() -> Value {
             "active": aid == &store.active_id,
         }));
     }
-    // Active account first, then alphabetical
     items.sort_by(|a, b| {
         let aa = a["active"].as_bool().unwrap_or(false);
         let bb = b["active"].as_bool().unwrap_or(false);
@@ -248,10 +248,10 @@ pub fn remove_account(account_id: &str) -> Result<Value, String> {
             .join(format!("{target}.id")),
     );
     write_dpapi_json(&accounts_file(), &store)?;
-    Ok(list_accounts_summary())
+    Ok(list_accounts())
 }
 
-fn get_token_for_account(account_id: &str) -> Result<String, String> {
+fn account_token(account_id: &str) -> Result<String, String> {
     let store = load_account_store();
     let entry = store
         .accounts
@@ -277,7 +277,7 @@ fn get_token_for_account(account_id: &str) -> Result<String, String> {
             if let Some(ft) = fresh.get("access_token").and_then(|v| v.as_str()) {
                 if !ft.is_empty() {
                     let mut obj = fresh.as_object().cloned().unwrap_or_default();
-                    obj.insert("saved_at".to_string(), Value::String(now_timestamp_str()));
+                    obj.insert("saved_at".to_string(), Value::String(now_timestamp()));
                     obj.insert(
                         "device_auth".to_string(),
                         json!({"account_id": da.account_id, "device_id": da.device_id, "secret": da.secret}),
@@ -297,8 +297,8 @@ fn get_token_for_account(account_id: &str) -> Result<String, String> {
     Err("No valid token for account".to_string())
 }
 
-fn get_eos_locker_token_for_account(account_id: &str) -> Result<String, String> {
-    let launcher_tok = get_token_for_account(account_id)?;
+fn eos_locker_token(account_id: &str) -> Result<String, String> {
+    let launcher_tok = account_token(account_id)?;
     let r_ex = http_get_bearer(EXCHANGE_URL, &launcher_tok, 2)?;
     if !r_ex.status().is_success() {
         return Err(format!("Exchange HTTP {}", r_ex.status().as_u16()));
@@ -411,7 +411,7 @@ pub fn fetch_account_avatar(account_id: &str, install_dir: &str) -> Value {
         return json!({"ok": false, "error": "No active account"});
     }
 
-    let eos_token = match get_eos_locker_token_for_account(&aid) {
+    let eos_token = match eos_locker_token(&aid) {
         Ok(t) => t,
         Err(e) => return json!({"ok": false, "account_id": aid, "error": e}),
     };
@@ -443,7 +443,7 @@ pub fn fetch_account_avatar(account_id: &str, install_dir: &str) -> Value {
         }
     };
 
-    let safe_aid = sanitize_identifier(&aid);
+    let safe_aid = sanitize_id(&aid);
     let avatars_dir = std::env::temp_dir().join("fnupdater_avatars");
     let out_path = avatars_dir.join(format!("{safe_aid}.png"));
     let skin_tag_path = avatars_dir.join(format!("{safe_aid}.id"));
@@ -515,8 +515,8 @@ fn refresh_candidates() -> Vec<String> {
     out
 }
 
-fn exchange_to_launcher_token(source_access_token: &str, fallback_display: &str) -> Option<Value> {
-    let r_ex = http_get_bearer(EXCHANGE_URL, source_access_token, 3).ok()?;
+fn exchange_launcher_token(source_token: &str, fallback_display: &str) -> Option<Value> {
+    let r_ex = http_get_bearer(EXCHANGE_URL, source_token, 3).ok()?;
     if !r_ex.status().is_success() {
         return None;
     }
@@ -564,7 +564,7 @@ fn exchange_to_launcher_token(source_access_token: &str, fallback_display: &str)
 
 fn create_device_auth(account_id: &str, access_token: &str) -> Option<DeviceAuth> {
     let encoded = urlencoding::encode(account_id);
-    let url = format!("{DEVICE_AUTH_CREATE_URL_PREFIX}{encoded}{DEVICE_AUTH_CREATE_URL_SUFFIX}");
+    let url = format!("{DEVICE_AUTH_PREFIX}{encoded}{DEVICE_AUTH_SUFFIX}");
     let resp = AUTH_CLIENT
         .post(&url)
         .header("Authorization", format!("Bearer {access_token}"))
@@ -626,7 +626,7 @@ fn token_from_device_auth(da: &DeviceAuth, fallback_display: &str) -> Option<Val
     if sw_token.is_empty() {
         return None;
     }
-    if let Some(launcher) = exchange_to_launcher_token(&sw_token, &disp) {
+    if let Some(launcher) = exchange_launcher_token(&sw_token, &disp) {
         return Some(launcher);
     }
     if let Some(obj) = sw.as_object_mut() {
@@ -707,7 +707,7 @@ pub fn get_access_token(force: bool) -> Result<(String, Value), String> {
                                 );
                                 obj.insert(
                                     "refreshed_at".to_string(),
-                                    Value::String(now_timestamp_str()),
+                                    Value::String(now_timestamp()),
                                 );
                                 let has_disp = obj
                                     .get("displayName")
@@ -954,7 +954,7 @@ pub fn check_epic_status() -> Result<Value, String> {
     }))
 }
 
-pub fn authenticate_device_code() -> Result<(), String> {
+pub fn login_device() -> Result<(), String> {
     phase("auth", "Requesting Epic login link...");
     let basic = format!("Basic {DEVICE_OAUTH_BASIC}");
     let r_cc = http_post_form(
@@ -984,7 +984,7 @@ pub fn authenticate_device_code() -> Result<(), String> {
     }
 
     let r_da = http_post_form(
-        DEVICE_AUTHORIZATION_URL,
+        DEVICE_AUTH_URL,
         &format!("Bearer {client_token}"),
         &[("prompt", "login")],
         3,
@@ -1033,7 +1033,6 @@ pub fn authenticate_device_code() -> Result<(), String> {
         return Err("Incomplete device authorization response from Epic.".to_string());
     }
 
-    // Never emit device_code or client_token
     emit(json!({
         "type": "device_code_ready",
         "url": verify_url,
@@ -1047,7 +1046,6 @@ pub fn authenticate_device_code() -> Result<(), String> {
         if is_cancelled() {
             return Err("__CANCELLED__".to_string());
         }
-        // Sleep in small increments so cancel responds immediately
         let steps = (interval * 5).max(1);
         for _ in 0..steps {
             if is_cancelled() {
@@ -1096,7 +1094,7 @@ pub fn authenticate_device_code() -> Result<(), String> {
 
             phase("auth", "Saving permanent device sign-in...");
             let dev_auth = create_device_auth(&account_id, &sw_token);
-            let launcher_tok = exchange_to_launcher_token(&sw_token, &display_name);
+            let launcher_tok = exchange_launcher_token(&sw_token, &display_name);
             let save_tok = match launcher_tok {
                 Some(lt) => lt,
                 None => {
@@ -1185,12 +1183,48 @@ pub fn is_fortnite_running() -> (bool, String) {
                 if let Some(rest) = l.strip_prefix('"') {
                     if let Some(idx) = rest.find('"') {
                         let name = rest[..idx].trim();
-                        if GAME_PROCESS_NAMES
+                        if GAME_PROCESSES
                             .iter()
                             .any(|p| name.eq_ignore_ascii_case(p))
                         {
                             return (true, name.to_string());
                         }
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(entries) = fs::read_dir("/proc") {
+            for entry in entries.flatten() {
+                let fname = entry.file_name();
+                if !fname.to_string_lossy().chars().all(|c| c.is_ascii_digit()) {
+                    continue;
+                }
+                let pdir = entry.path();
+                if let Ok(raw) = fs::read(pdir.join("cmdline")) {
+                    for part in raw.split(|&b| b == 0) {
+                        if part.is_empty() {
+                            continue;
+                        }
+                        let s = String::from_utf8_lossy(part);
+                        let base = s.rsplit(['/', '\\']).next().unwrap_or("");
+                        if GAME_PROCESSES
+                            .iter()
+                            .any(|p| base.eq_ignore_ascii_case(p))
+                        {
+                            return (true, base.to_string());
+                        }
+                    }
+                }
+                if let Ok(comm) = fs::read_to_string(pdir.join("comm")) {
+                    let name = comm.trim();
+                    if GAME_PROCESSES
+                        .iter()
+                        .any(|p| p.eq_ignore_ascii_case(name))
+                    {
+                        return (true, name.to_string());
                     }
                 }
             }
@@ -1215,7 +1249,7 @@ pub fn resolve_launch_exe(
             candidates.push(meta_exe);
         }
     }
-    for rel in LAUNCH_EXE_REL_CANDIDATES {
+    for rel in LAUNCH_CANDIDATES {
         if !candidates.iter().any(|c| c == rel) {
             candidates.push((*rel).to_string());
         }
@@ -1241,7 +1275,7 @@ pub fn resolve_launch_exe(
     let fallback = candidates
         .first()
         .cloned()
-        .unwrap_or_else(|| LAUNCH_EXE_REL_CANDIDATES[0].to_string());
+        .unwrap_or_else(|| LAUNCH_CANDIDATES[0].to_string());
     (None, shipping_ok, launch_cmd, fallback)
 }
 
@@ -1423,21 +1457,83 @@ pub fn launch_fortnite(
     }
 
     phase("launch", &format!("Starting {exe_name}..."));
-    let mut cmd = Command::new(&exe_path);
-    cmd.args(&args)
-        .current_dir(exe_path.parent().unwrap_or(install_dir))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    #[cfg(target_os = "linux")]
+    let mut cmd = {
+        let settings = crate::util::read_json::<Value>(&crate::util::settings_file());
+        let cfg_runner = settings
+            .as_ref()
+            .and_then(|v| v.get("linux_runner"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let runner = match crate::linux::find_runner(cfg_runner) {
+            Some(p) => p,
+            None if cfg_runner.trim().is_empty() => {
+                phase("launch", "Installing Proton runner (umu-launcher)...");
+                let (installed, ver) = crate::linux::install_runner()?;
+                log(&format!(
+                    "Installed umu-launcher {ver} at {}",
+                    installed.display()
+                ));
+                installed
+            }
+            None => {
+                return Err(format!(
+                    "Configured runner not found: {cfg_runner}. Update Runner in Settings."
+                ));
+            }
+        };
+        let prefix = settings
+            .as_ref()
+            .and_then(|v| v.get("linux_prefix"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| crate::util::local_dir().join("prefix"));
+        let _ = fs::create_dir_all(&prefix);
+        if !crate::linux::proton_ready() {
+            crate::linux::ensure_proton()?;
+        }
+        let proton = crate::linux::find_proton_dir()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|| "GE-Proton".to_string());
+        let mut c = Command::new(runner);
+        c.arg(&exe_path)
+            .args(&args)
+            .env("WINEPREFIX", prefix)
+            .env("GAMEID", "umu-fortnite")
+            .env("STORE", "egs")
+            .env("PROTONPATH", proton)
+            .current_dir(exe_path.parent().unwrap_or(install_dir))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        c
+    };
+    #[cfg(not(target_os = "linux"))]
+    let mut cmd = {
+        let mut c = Command::new(&exe_path);
+        c.args(&args)
+            .current_dir(exe_path.parent().unwrap_or(install_dir))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        c.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+        c
+    };
 
     let spawn_res = cmd.spawn();
     exchange_code.clear();
     args.clear();
 
+    #[cfg(target_os = "linux")]
+    let mut child = spawn_res.map_err(|e| format!("Failed to start {exe_name}: {e}"))?;
+    #[cfg(not(target_os = "linux"))]
     let child = spawn_res.map_err(|e| format!("Failed to start {exe_name}: {e}"))?;
     let pid = child.id();
+    #[cfg(target_os = "linux")]
+    crate::linux::wait_for_proton(&mut child)?;
     log(&format!(
         "Launched {exe_name} (PID {pid}) for account {display_name} [locale={loc}]."
     ));

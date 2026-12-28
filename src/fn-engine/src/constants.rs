@@ -3,11 +3,11 @@ pub const OAUTH_URL: &str =
     "https://account-public-service-prod.ol.epicgames.com/account/api/oauth/token";
 pub const EXCHANGE_URL: &str =
     "https://account-public-service-prod.ol.epicgames.com/account/api/oauth/exchange";
-pub const DEVICE_AUTHORIZATION_URL: &str =
+pub const DEVICE_AUTH_URL: &str =
     "https://account-public-service-prod.ol.epicgames.com/account/api/oauth/deviceAuthorization";
-pub const DEVICE_AUTH_CREATE_URL_PREFIX: &str =
+pub const DEVICE_AUTH_PREFIX: &str =
     "https://account-public-service-prod.ol.epicgames.com/account/api/public/account/";
-pub const DEVICE_AUTH_CREATE_URL_SUFFIX: &str = "/deviceAuth";
+pub const DEVICE_AUTH_SUFFIX: &str = "/deviceAuth";
 pub const LAUNCHER_OAUTH_BASIC: &str =
     "MzRhMDJjZjhmNDQxNGUyOWIxNTkyMTg3NmRhMzZmOWE6ZGFhZmJjY2M3Mzc3NDUwMzlkZmZlNTNkOTRmYzc2Y2Y=";
 pub const DEVICE_OAUTH_BASIC: &str =
@@ -46,13 +46,13 @@ pub const SPACE_MARGIN: u64 = 256 * 1024 * 1024;
 pub const IGNORED_DIRS: &[&str] = &[".fnupdater", ".egstore"];
 pub const GAME_SHIPPING_REL: &str = "FortniteGame/Binaries/Win64/FortniteClient-Win64-Shipping.exe";
 
-pub const LAUNCH_EXE_REL_CANDIDATES: &[&str] = &[
+pub const LAUNCH_CANDIDATES: &[&str] = &[
     "FortniteGame/Binaries/Win64/FortniteBootstrapper.exe",
     "FortniteGame/Binaries/Win64/FortniteLauncher.exe",
     "FortniteGame/Binaries/Win64/FortniteClient-Win64-Shipping_EAC_EOS.exe",
 ];
 
-pub const GAME_PROCESS_NAMES: &[&str] = &[
+pub const GAME_PROCESSES: &[&str] = &[
     "fortniteclient-win64-shipping.exe",
     "fortniteclient-win64-shipping_eac_eos.exe",
     "fortnitelauncher.exe",
@@ -89,36 +89,6 @@ pub const BASE_TAGS: &[&str] = &[
     "GFP_BlitzRootSharedIAD_EnableSharedIAD",
     "GFP_CreativeRootCreativeIAD_DisableCreativeIAD",
     "GFP_CreativeRootCreativeIAD_EnableCreativeIAD",
-];
-
-pub const OPTIONAL_PLACEHOLDER_TAGS: &[&str] = &[
-    "CosmeticPreInstallOptional",
-    "DefaultGameplayChunkOptional",
-    "EncryptedOptional",
-    "FNOneOptional",
-    "FatCosmoOptional",
-    "FortniteBRHighOptionalInstallPlaceholder",
-    "FortniteBROnDemandOptional",
-    "FortniteBROptional",
-    "FortniteCatchAllOptional",
-    "FrontEndOptional",
-    "GFP_BRCosmeticsOptional",
-    "GFP_BRRootOptional",
-    "GFP_BaseInstallRootOptional",
-    "GFP_BlitzRootOptional",
-    "GFP_CreativeRootOptional",
-    "GFP_JunoRootOptional",
-    "GFP_SaveTheWorldRootOptional",
-    "GFP_SparksOptional",
-    "LangdeOptional",
-    "Langes419Optional",
-    "LangesESOptional",
-    "LangfrOptional",
-    "LangitOptional",
-    "LangplOptional",
-    "LangruOptional",
-    "LangzhCNOptional",
-    "StartupOptional",
 ];
 
 pub struct ComponentDef {

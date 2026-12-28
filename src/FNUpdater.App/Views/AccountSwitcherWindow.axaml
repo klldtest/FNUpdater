@@ -1,0 +1,36 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="FNUpdater.AccountSwitcherWindow"
+        Title="Accounts"
+        Width="528" SizeToContent="Height" MaxHeight="560"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        SystemDecorations="None"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Foreground="{StaticResource TextBodyBrush}"
+        FontFamily="{StaticResource UiFont}"
+        KeyDown="Window_KeyDown">
+    <Border Margin="16" Background="{StaticResource ModalBgBrush}"
+            BorderBrush="{StaticResource BorderDarkBrush}"
+            BorderThickness="1" CornerRadius="12" Padding="22,18,22,18"
+            BoxShadow="0 4 22 0 #99000000">
+        <Grid RowDefinitions="Auto,Auto">
+            <Grid Grid.Row="0" Margin="0,0,0,16" Background="Transparent" PointerPressed="Drag_PointerPressed">
+                <StackPanel IsHitTestVisible="False">
+                    <TextBlock Text="Accounts" FontSize="18" FontWeight="SemiBold" Foreground="#F3F3F5" />
+                    <TextBlock Text="Switch or add an Epic Games account"
+                               FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0" />
+                </StackPanel>
+                <Button Classes="modal-close"
+                        HorizontalAlignment="Right" VerticalAlignment="Top"
+                        ToolTip.Tip="Close (Esc)" Click="BtnClose_Click" />
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="340">
+                <WrapPanel x:Name="CardsPanel" Orientation="Horizontal" HorizontalAlignment="Center" />
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</Window>

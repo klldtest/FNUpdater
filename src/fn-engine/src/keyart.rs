@@ -442,7 +442,6 @@ fn parse_dir_index(buf: &[u8]) -> HashMap<String, usize> {
     if dirs.is_empty() {
         return files;
     }
-    // Iterative DFS to avoid stack overflow on huge containers
     let mut stack = vec![(0usize, mount)];
     while let Some((di, prefix)) = stack.pop() {
         if di >= dirs.len() {
@@ -1428,6 +1427,105 @@ fn get_ias_part(dir: &str, hash: &str, off: u32, len: u32) -> Result<Vec<u8>, St
     Err(last_err)
 }
 
+const IAS_TOCS: [&str; 3] = [
+    "pakchunk100iad-WindowsClient.uondemandtoc",
+    "pakchunk100fatiad-WindowsClient.uondemandtoc",
+    "pakchunk30ondemand-WindowsClient.uondemandtoc",
+];
+
+fn ias_skin_from_toc(
+    name: &str,
+    data: &[u8],
+    ids: &[u64],
+    out_path: &Path,
+    aes: &mut Option<Vec<[u8; 32]>>,
+) -> Result<Option<String>, String> {
+    if data.len() < 256 || &data[..16] != IAS_MAGIC {
+        return Ok(None);
+    }
+    let major = u16::from_le_bytes([data[16], data[17]]);
+    let minor = u16::from_le_bytes([data[18], data[19]]);
+    if major != 1 || minor < 2 {
+        return Ok(None);
+    }
+    let dir_off = read_u32_le_at(data, 48) as usize;
+    let dir_len = read_u32_le_at(data, 52) as usize;
+    let str_len = read_u32_le_at(data, 72) as usize;
+    let cont_cnt = read_u32_le_at(data, 76) as usize;
+    if 128 + dir_off + dir_len > data.len() || 128 + str_len + cont_cnt * 128 > data.len() {
+        return Ok(None);
+    }
+    let dir = String::from_utf8_lossy(&data[128 + dir_off..128 + dir_off + dir_len]);
+    let saved = 128 + str_len + cont_cnt * 128;
+
+    for ci in 0..cont_cnt {
+        let c = 128 + str_len + ci * 128;
+        let data_off = read_u32_le_at(data, c + 36) as usize;
+        let chunk_cnt = read_u32_le_at(data, c + 44) as usize;
+        let blk_sz = read_u32_le_at(data, c + 52) as usize;
+        let part_cnt = read_u32_le_at(data, c + 92) as usize;
+        let parts = saved + data_off;
+        let cids = parts + part_cnt * 24;
+        let entries = cids + chunk_cnt * 12;
+        let blocks = entries + chunk_cnt * 36;
+        if blocks > data.len() {
+            continue;
+        }
+        let toc = IasToc {
+            data,
+            dir: &dir,
+            parts,
+            entries,
+            blocks,
+            blk_sz,
+        };
+        for &id in ids {
+            let id_b = id.to_le_bytes();
+            let mut ua = None;
+            let mut ub = None;
+            for i in 0..chunk_cnt {
+                let o = cids + i * 12;
+                if data[o..o + 8] == id_b {
+                    match data[o + 11] {
+                        1 => ua = Some(i),
+                        2 => ub = Some(i),
+                        _ => {}
+                    }
+                }
+            }
+            let Some(ua_i) = ua else {
+                continue;
+            };
+            let uasset = match toc.read_chunk(ua_i, aes) {
+                Ok(b) => b,
+                Err(_) => continue,
+            };
+            let (fmt, w, h, expected) = match parse_texture_info(&uasset) {
+                Some(info) => info,
+                None => continue,
+            };
+            let pixels = if let Some(ub_i) = ub {
+                let bulk = toc.read_chunk(ub_i, aes).unwrap_or_default();
+                if bulk.len() >= expected {
+                    bulk[..expected].to_vec()
+                } else if let Some(inline) = inline_mip(&uasset, w, h, expected) {
+                    inline
+                } else {
+                    continue;
+                }
+            } else if let Some(inline) = inline_mip(&uasset, w, h, expected) {
+                inline
+            } else {
+                continue;
+            };
+            let img = decode_texture_rgba(fmt, w, h, &pixels)?;
+            save_avatar_png(img, out_path, false)?;
+            return Ok(Some(format!("ondemand:{name}")));
+        }
+    }
+    Ok(None)
+}
+
 fn ias_skin(
     install_dir: &Path,
     paths: &[String],
@@ -1441,14 +1539,9 @@ fn ias_skin(
         .join("FortniteGame")
         .join("Content")
         .join("Paks");
-    let tocs = [
-        "pakchunk100iad-WindowsClient.uondemandtoc",
-        "pakchunk100fatiad-WindowsClient.uondemandtoc",
-        "pakchunk30ondemand-WindowsClient.uondemandtoc",
-    ];
     let ids: Vec<u64> = paths.iter().map(|p| pkg_id(p)).collect();
 
-    for name in &tocs {
+    for name in &IAS_TOCS {
         let path = paks.join(name);
         if !path.is_file() {
             continue;
@@ -1457,94 +1550,116 @@ fn ias_skin(
             Ok(d) => d,
             Err(_) => continue,
         };
-        if data.len() < 256 || &data[..16] != IAS_MAGIC {
-            continue;
-        }
-        let major = u16::from_le_bytes([data[16], data[17]]);
-        let minor = u16::from_le_bytes([data[18], data[19]]);
-        if major != 1 || minor < 2 {
-            continue;
-        }
-        let dir_off = read_u32_le_at(&data, 48) as usize;
-        let dir_len = read_u32_le_at(&data, 52) as usize;
-        let str_len = read_u32_le_at(&data, 72) as usize;
-        let cont_cnt = read_u32_le_at(&data, 76) as usize;
-        if 128 + dir_off + dir_len > data.len() || 128 + str_len + cont_cnt * 128 > data.len() {
-            continue;
-        }
-        let dir = String::from_utf8_lossy(&data[128 + dir_off..128 + dir_off + dir_len]);
-        let saved = 128 + str_len + cont_cnt * 128;
-
-        for ci in 0..cont_cnt {
-            let c = 128 + str_len + ci * 128;
-            let data_off = read_u32_le_at(&data, c + 36) as usize;
-            let chunk_cnt = read_u32_le_at(&data, c + 44) as usize;
-            let blk_sz = read_u32_le_at(&data, c + 52) as usize;
-            let part_cnt = read_u32_le_at(&data, c + 92) as usize;
-            let parts = saved + data_off;
-            let cids = parts + part_cnt * 24;
-            let entries = cids + chunk_cnt * 12;
-            let blocks = entries + chunk_cnt * 36;
-            if blocks > data.len() {
-                continue;
-            }
-            let toc = IasToc {
-                data: &data,
-                dir: &dir,
-                parts,
-                entries,
-                blocks,
-                blk_sz,
-            };
-            for &id in &ids {
-                let id_b = id.to_le_bytes();
-                let mut ua = None;
-                let mut ub = None;
-                for i in 0..chunk_cnt {
-                    let o = cids + i * 12;
-                    if data[o..o + 8] == id_b {
-                        match data[o + 11] {
-                            1 => ua = Some(i),
-                            2 => ub = Some(i),
-                            _ => {}
-                        }
-                    }
-                }
-                let Some(ua_i) = ua else {
-                    continue;
-                };
-                let uasset = match toc.read_chunk(ua_i, aes) {
-                    Ok(b) => b,
-                    Err(_) => continue,
-                };
-                let (fmt, w, h, expected) = match parse_texture_info(&uasset) {
-                    Some(info) => info,
-                    None => continue,
-                };
-                let pixels = if let Some(ub_i) = ub {
-                    let bulk = toc.read_chunk(ub_i, aes).unwrap_or_default();
-                    if bulk.len() >= expected {
-                        bulk[..expected].to_vec()
-                    } else if let Some(inline) = inline_mip(&uasset, w, h, expected) {
-                        inline
-                    } else {
-                        continue;
-                    }
-                } else if let Some(inline) = inline_mip(&uasset, w, h, expected) {
-                    inline
-                } else {
-                    continue;
-                };
-                let img = decode_texture_rgba(fmt, w, h, &pixels)?;
-                save_avatar_png(img, out_path, false)?;
-                return Ok(Some(format!("ondemand:{name}")));
-            }
+        if let Some(src) = ias_skin_from_toc(name, &data, &ids, out_path, aes)? {
+            return Ok(Some(src));
         }
     }
     Ok(None)
 }
 
-fn find_best_hero_icon(
+fn ias_skin_paths(skin_id: &str, extra_paths: &[String]) -> Vec<String> {
+    let mut paths: Vec<String> = extra_paths.to_vec();
+    let trimmed = skin_id.trim();
+    if trimmed.is_empty() {
+        return paths;
+    }
+    let low = trimmed.to_lowercase();
+    let stem = low
+        .strip_prefix("character_")
+        .or_else(|| low.strip_prefix("cid_"))
+        .or_else(|| low.strip_prefix("hid_"))
+        .unwrap_or(&low);
+    let prefixes = [
+        "/BRCosmetics/UI/Foundation/Textures/Icons/Heroes/Athena/Soldier",
+        "/Game/UI/Foundation/Textures/Icons/Heroes/Athena/Soldier",
+    ];
+    let names = [
+        format!("T_Soldier_{low}"),
+        format!("T_Soldier_{low}_L"),
+        format!("T-Soldier-{low}"),
+        format!("T-Soldier-{low}-L"),
+        format!("T_Soldier_{stem}"),
+        format!("T_Soldier_{stem}_L"),
+        format!("T-Soldier-{stem}"),
+        format!("T-Soldier-{stem}-L"),
+        format!("T_Soldier_HID_{stem}"),
+        format!("T_Soldier_HID_{stem}_L"),
+        format!("T-Soldier-HID-{stem}"),
+        format!("T-Soldier-HID-{stem}-L"),
+        format!("T_AthenaSoldiers_{low}"),
+        format!("T-AthenaSoldiers-{low}"),
+        format!("T_AthenaSoldiers_{stem}"),
+        format!("T-AthenaSoldiers-{stem}"),
+    ];
+    for prefix in &prefixes {
+        for n in &names {
+            let full = format!("{prefix}/{n}");
+            if !paths.contains(&full) {
+                paths.push(full);
+            }
+        }
+    }
+    paths
+}
+
+fn ias_skin_manifest(
+    skin_id: &str,
+    extra_paths: &[String],
+    out_path: &Path,
+    aes: &mut Option<Vec<[u8; 32]>>,
+) -> Result<Option<String>, String> {
+    let paths = ias_skin_paths(skin_id, extra_paths);
+    if paths.is_empty() {
+        return Ok(None);
+    }
+    let ids: Vec<u64> = paths.iter().map(|p| pkg_id(p)).collect();
+    let info = fetch_latest_manifest_info()?;
+    let cache_dir = out_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("tocs");
+    let _ = fs::create_dir_all(&cache_dir);
+    let ver_file = cache_dir.join("version.txt");
+    let cached_ver = fs::read_to_string(&ver_file).unwrap_or_default();
+    let ver_matches = cached_ver.trim() == info.manifest.meta.build_version.trim();
+
+    for name in &IAS_TOCS {
+        let cached_path = cache_dir.join(name);
+        let data = if ver_matches && cached_path.is_file() {
+            match fs::read(&cached_path) {
+                Ok(d) if !d.is_empty() => d,
+                _ => continue,
+            }
+        } else {
+            let target = format!("FortniteGame/Content/Paks/{name}");
+            let Some(fm) = info
+                .manifest
+                .files
+                .iter()
+                .find(|f| f.filename.replace('\\', "/") == target)
+            else {
+                continue;
+            };
+            if fm.file_size == 0 || fm.file_size > 128 * 1024 * 1024 {
+                continue;
+            }
+            let mut reader = RemoteManifestFile::new(fm, &info.manifest, &info.base_urls);
+            let Ok(d) = reader.read(0, fm.file_size as usize) else {
+                continue;
+            };
+            let _ = fs::write(&cached_path, &d);
+            let _ = fs::write(&ver_file, &info.manifest.meta.build_version);
+            d
+        };
+
+        if let Some(src) = ias_skin_from_toc(name, &data, &ids, out_path, aes)? {
+            return Ok(Some(format!("manifest-{src}")));
+        }
+    }
+    Ok(None)
+}
+
+fn best_hero_icon(
     files: &HashMap<String, usize>,
     skin_id: &str,
     resolved_stems: &[String],
@@ -1840,11 +1955,10 @@ fn local_skin(
             continue;
         };
         let files = read_dir_index(&utoc_data[dir_off..dir_off + hdr.dir_size], aes_keys);
-        let target =
-            match find_best_hero_icon(&files, skin_id, resolved_stems, portrait, exact_only) {
-                Some(t) => t,
-                None => continue,
-            };
+        let target = match best_hero_icon(&files, skin_id, resolved_stems, portrait, exact_only) {
+            Some(t) => t,
+            None => continue,
+        };
         let keys = aes_keys.get_or_insert_with(fetch_aes_keys);
         let mut ucas_fh = File::open(&ucas).map_err(|e| e.to_string())?;
         let uasset = read_local_entry(&utoc_data, &hdr, &mut ucas_fh, files[&target], keys)?;
@@ -1938,11 +2052,10 @@ fn manifest_skin(
             Err(_) => continue,
         };
         let files = read_dir_index(&dir_buf, aes_keys);
-        let target =
-            match find_best_hero_icon(&files, skin_id, resolved_stems, portrait, exact_only) {
-                Some(t) => t,
-                None => continue,
-            };
+        let target = match best_hero_icon(&files, skin_id, resolved_stems, portrait, exact_only) {
+            Some(t) => t,
+            None => continue,
+        };
 
         let keys = aes_keys.get_or_insert_with(fetch_aes_keys);
         let uasset = read_remote_entry(&mut utoc_r, &mut ucas_r, &hdr, files[&target], keys)?;
@@ -2024,6 +2137,11 @@ fn load_skin(
     }
     if let Ok(Some(src)) = manifest_skin(skin_id, &icon.stems, out_path, portrait, true, &mut aes) {
         return Ok(src);
+    }
+    if !portrait {
+        if let Ok(Some(src)) = ias_skin_manifest(skin_id, &icon.paths, out_path, &mut aes) {
+            return Ok(src);
+        }
     }
     if !install_dir.trim().is_empty() {
         if let Ok(Some(src)) = local_skin(

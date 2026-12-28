@@ -1,0 +1,178 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        x:Class="FNUpdater.SettingsWindow"
+        Title="Settings"
+        Width="620" SizeToContent="Height" MaxHeight="740"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        SystemDecorations="None"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Foreground="{StaticResource TextBodyBrush}"
+        FontFamily="{StaticResource UiFont}"
+        KeyDown="Window_KeyDown">
+    <Border Margin="20" Background="{StaticResource ModalBgBrush}"
+            BorderBrush="{StaticResource BorderDarkBrush}"
+            BorderThickness="1" CornerRadius="12" Padding="24,20,24,20"
+            BoxShadow="0 4 22 0 #99000000">
+        <Grid RowDefinitions="Auto,*,Auto">
+            <Grid Grid.Row="0" Margin="0,0,0,18" Background="Transparent" PointerPressed="Drag_PointerPressed">
+                <StackPanel IsHitTestVisible="False">
+                    <TextBlock Text="Settings" FontSize="18" FontWeight="SemiBold" Foreground="#F3F3F5" />
+                    <TextBlock Text="Configure installation path, download threads, and launch behavior"
+                               FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0" />
+                </StackPanel>
+                <Button Classes="modal-close"
+                        HorizontalAlignment="Right" VerticalAlignment="Top"
+                        ToolTip.Tip="Close (Esc)" Click="BtnCancel_Click" />
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" MaxHeight="520" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Classes="settings-card">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,10">
+                                <Border Grid.Column="0" Width="32" Height="32" CornerRadius="7"
+                                        Background="#262626" Margin="0,0,12,0" VerticalAlignment="Center">
+                                    <ic:SymbolIcon Symbol="FolderOpen" IconVariant="Regular" FontSize="15"
+                                                   Foreground="#26BBFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="Install directory" FontSize="13.5" FontWeight="SemiBold" Foreground="#F3F3F5" />
+                                    <TextBlock Text="Fortnite installation folder"
+                                               FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,1,0,0" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,10,96">
+                                <TextBox x:Name="TxtPath" Grid.Column="0" Height="34" VerticalContentAlignment="Center" />
+                                <Button Grid.Column="2" Content="Browse" Classes="flat-secondary" Height="34" Click="BtnBrowse_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="settings-card">
+                        <Grid ColumnDefinitions="148,14,148,14,*">
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Download threads" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="#F3F3F5" Margin="0,0,0,6" />
+                                <Border Height="34" Background="#1D1D1D" BorderBrush="#2E2E2E"
+                                        BorderThickness="1" CornerRadius="6" Padding="0,0,4,0">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBox x:Name="TxtWorkers" Grid.Column="0" Classes="log-box"
+                                                 Text="16" VerticalContentAlignment="Center"
+                                                 FontSize="13" Padding="10,0,4,0" />
+                                        <Border Grid.Column="1" Width="22" Margin="0,3,3,3" Background="#242424" CornerRadius="4">
+                                            <StackPanel VerticalAlignment="Center" Spacing="0">
+                                                <Button Classes="spin-mini" Click="BtnWorkersUp_Click">
+                                                    <ic:SymbolIcon Symbol="ChevronUp" IconVariant="Regular" FontSize="9" />
+                                                </Button>
+                                                <Button Classes="spin-mini" Click="BtnWorkersDown_Click">
+                                                    <ic:SymbolIcon Symbol="ChevronDown" IconVariant="Regular" FontSize="9" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Game language" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="#F3F3F5" Margin="0,0,0,6" />
+                                <ComboBox x:Name="CboLocale" HorizontalAlignment="Stretch" Height="34"
+                                          VerticalContentAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Launch executable" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="#F3F3F5" Margin="0,0,0,6" />
+                                <ComboBox x:Name="CboExe" HorizontalAlignment="Stretch" Height="34"
+                                          VerticalContentAlignment="Center">
+                                    <ComboBoxItem Content="Auto (Manifest)" />
+                                    <ComboBoxItem Content="FortniteBootstrapper.exe" />
+                                    <ComboBoxItem Content="FortniteLauncher.exe" />
+                                    <ComboBoxItem Content="Shipping_EAC_EOS.exe" />
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border Classes="settings-card">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Remove unselected optional files" FontSize="13"
+                                           FontWeight="SemiBold" Foreground="#F3F3F5" />
+                                <TextBlock Text="Clean unused optional packs after updates without touching .egstore or custom files"
+                                           FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="ChkClean" Grid.Column="1" VerticalAlignment="Center"
+                                          OnContent="" OffContent="" />
+                        </Grid>
+                    </Border>
+
+                    <Border x:Name="CardLinux" Classes="settings-card" IsVisible="False">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Linux &amp; EAC Linux v2 Readiness" FontSize="13.5"
+                                               FontWeight="SemiBold" Foreground="#F3F3F5" />
+                                    <TextBlock x:Name="TxtLinuxSummary" Text="Checking kernel and runner requirements..."
+                                               FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button x:Name="BtnInstallRunner" Content="Install Runner" Classes="flat-save"
+                                            IsVisible="False" Click="BtnInstallRunner_Click" />
+                                    <Button Content="Recheck" Classes="flat-secondary" Click="BtnRecheckLinux_Click" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel x:Name="LinuxChecksPanel" Spacing="5" />
+                            <Border Height="1" Background="#262626" Margin="0,2" />
+                            <Grid ColumnDefinitions="*,12,*,12,*">
+                                <StackPanel Grid.Column="0" Spacing="5">
+                                    <TextBlock Text="Runner" FontSize="11.5" FontWeight="SemiBold" Foreground="#F3F3F5" />
+                                    <TextBox x:Name="TxtLinuxRunner" Watermark="umu-run" Height="32" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="5">
+                                    <TextBlock Text="Wine prefix" FontSize="11.5" FontWeight="SemiBold" Foreground="#F3F3F5" />
+                                    <TextBox x:Name="TxtLinuxPrefix" Watermark="~/.local/share/FNUpdater/prefix" Height="32" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="4" Spacing="5">
+                                    <TextBlock Text="Proton" FontSize="11.5" FontWeight="SemiBold" Foreground="#F3F3F5" />
+                                    <ComboBox x:Name="CboLinuxProton" HorizontalAlignment="Stretch" Height="32"
+                                              VerticalContentAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="settings-card" Margin="0">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock x:Name="TxtAppVersion" Text="App updates" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="#F3F3F5" />
+                                    <TextBlock x:Name="TxtAppUpdateStatus" Text="Checking for updates..."
+                                               FontSize="11" Foreground="#7A7A80" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button x:Name="BtnAppUpdate" Grid.Column="1" Content="Update"
+                                        Classes="flat-save" Height="32" Padding="14,0"
+                                        VerticalAlignment="Center" IsVisible="False" Click="BtnAppUpdate_Click" />
+                            </Grid>
+                            <ProgressBar x:Name="BarAppUpdate" Minimum="0" Maximum="100" Value="0"
+                                         Height="4" MinHeight="4" CornerRadius="2"
+                                         Background="#262629" Foreground="{StaticResource CtaPrimaryBrush}"
+                                         IsVisible="False" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <StackPanel Grid.Row="2" Orientation="Horizontal"
+                        HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Classes="flat-secondary"
+                        Height="36" MinWidth="92" Margin="0,0,10,0" Click="BtnCancel_Click" />
+                <Button Content="Save Settings" Classes="flat-save"
+                        Height="36" MinWidth="128" Click="BtnSave_Click" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

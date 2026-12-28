@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="FNUpdater.EpicDialog"
+        Title="FNUpdater"
+        Width="528" SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        SystemDecorations="None"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Foreground="{StaticResource TextBodyBrush}"
+        FontFamily="{StaticResource UiFont}"
+        KeyDown="Window_KeyDown"
+        PointerPressed="Drag_PointerPressed">
+    <Border Margin="16" Background="{StaticResource ModalBgBrush}"
+            BorderBrush="{StaticResource BorderDarkBrush}"
+            BorderThickness="1" CornerRadius="12" Padding="24,20,24,20"
+            BoxShadow="0 4 22 0 #99000000">
+        <Grid RowDefinitions="Auto,Auto,Auto">
+            <Grid Grid.Row="0">
+                <TextBlock x:Name="TxtTitle" Text=""
+                           FontSize="19" FontWeight="SemiBold" Foreground="#F3F3F5"
+                           VerticalAlignment="Center" Margin="0,0,36,0" TextWrapping="Wrap" />
+                <Button Classes="modal-close"
+                        HorizontalAlignment="Right" VerticalAlignment="Top"
+                        ToolTip.Tip="Close (Esc)" Click="BtnCancel_Click" />
+            </Grid>
+
+            <TextBlock x:Name="TxtBody" Grid.Row="1" Margin="0,12,0,0"
+                       FontSize="13.5" Foreground="#C8C8C8" LineHeight="21"
+                       TextWrapping="Wrap" />
+
+            <StackPanel Grid.Row="2" Orientation="Horizontal"
+                        HorizontalAlignment="Right" Margin="0,22,0,0">
+                <Button x:Name="BtnCancel" Content="Cancel" MinWidth="88" Height="36" Margin="0,0,10,0"
+                        Classes="dialog-secondary" Click="BtnCancel_Click" />
+                <Button x:Name="BtnPrimary" Content="Done" MinWidth="96" Height="36"
+                        Classes="dialog-primary" Click="BtnPrimary_Click" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

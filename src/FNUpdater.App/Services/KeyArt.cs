@@ -1,137 +1,86 @@
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Windows.Media.Imaging;
+using Avalonia.Media.Imaging;
 
 namespace FNUpdater;
 
-public sealed class KeyArtSyncResult
-{
-    public BitmapImage? Image { get; init; }
-    public string Source { get; init; } = "";
-    public string Asset { get; init; } = "";
-    public bool Updated { get; init; }
-}
-
-internal static class LiveBackgroundService
+internal static class KeyArt
 {
     public const string DefaultAsset = "Fort_Load_SeasonKeyArt";
     public const string DefaultContainer = "pakchunk0-WindowsClient";
     public const string LoginSkin = "CID_135_Athena_Commando_F_Jailbird";
 
-    private static string CacheDir =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FNUpdater", "cache");
+    private static string CachePath => Path.Combine(EngineService.GetCacheDir(), "manifest_keyart.jpg");
+    private static string LoginPath => Path.Combine(EngineService.GetCacheDir(), "login.png");
 
-    private static string CachedImagePath => Path.Combine(CacheDir, "manifest_keyart.jpg");
-    private static string LoginArtPath => Path.Combine(CacheDir, "login.png");
+    public static Task<Bitmap?> LoadCachedAsync() => Task.Run(() => DecodeFull(CachePath));
+    public static Task<Bitmap?> LoadLoginAsync() => Task.Run(() => Decode(LoginPath, 512));
 
-    public static BitmapImage? LoadCachedImage()
+    public static Task PrewarmLoginAsync(string installPath) => Task.Run(() =>
     {
-        if (!File.Exists(CachedImagePath)) return null;
-        return LoadBitmap(CachedImagePath);
-    }
+        if (File.Exists(LoginPath)) return;
+        IntPtr ptr = IntPtr.Zero;
+        try { ptr = NativeEngine.sync_keyart(installPath ?? "", LoginSkin, "", 0, 0); }
+        catch { }
+        finally { if (ptr != IntPtr.Zero) { try { NativeEngine.free_string(ptr); } catch { } } }
+    });
 
-    public static Task<BitmapImage?> LoadCachedImageAsync() => Task.Run(LoadCachedImage);
-
-    public static Task<BitmapImage?> LoadCachedLoginArtAsync() =>
-        Task.Run(() => File.Exists(LoginArtPath) ? LoadBitmap(LoginArtPath, 512) : null);
-
-    public static Task<BitmapImage?> SyncLoginArtAsync(string installPath, CancellationToken ct = default)
+    public static Task<Bitmap?> SyncLoginAsync(string installPath) => Task.Run<Bitmap?>(() =>
     {
-        return Task.Run<BitmapImage?>(() =>
-        {
-            if (ct.IsCancellationRequested) return null;
-            IntPtr ptr = IntPtr.Zero;
-            try
-            {
-                ptr = NativeEngine.sync_keyart(installPath ?? "", LoginSkin, "", 0, 0);
-                if (ptr == IntPtr.Zero) return null;
-                string? jsonLine = Marshal.PtrToStringUTF8(ptr);
-                if (string.IsNullOrWhiteSpace(jsonLine)) return null;
-
-                using var doc = JsonDocument.Parse(jsonLine);
-                var root = doc.RootElement;
-                if (!root.TryGetProperty("ok", out var okEl) || !okEl.GetBoolean()) return null;
-
-                string path = root.TryGetProperty("path", out var pEl) ? pEl.GetString() ?? LoginArtPath : LoginArtPath;
-                return File.Exists(path) ? LoadBitmap(path, 512) : null;
-            }
-            catch
-            {
-                return null;
-            }
-            finally
-            {
-                if (ptr != IntPtr.Zero)
-                {
-                    try { NativeEngine.free_string(ptr); } catch { }
-                }
-            }
-        }, ct);
-    }
-
-    public static Task<KeyArtSyncResult?> SyncFromGameOrManifestAsync(string installPath, CancellationToken ct = default)
-    {
-        return Task.Run<KeyArtSyncResult?>(() =>
-        {
-            if (ct.IsCancellationRequested) return null;
-            IntPtr ptr = IntPtr.Zero;
-            try
-            {
-                ptr = NativeEngine.sync_keyart(installPath ?? "", DefaultAsset, DefaultContainer, 0, 0);
-                if (ptr == IntPtr.Zero) return null;
-                string? jsonLine = Marshal.PtrToStringUTF8(ptr);
-                if (string.IsNullOrWhiteSpace(jsonLine)) return null;
-
-                using var doc = JsonDocument.Parse(jsonLine);
-                var root = doc.RootElement;
-                if (!root.TryGetProperty("ok", out var okEl) || !okEl.GetBoolean()) return null;
-
-                bool updated = root.TryGetProperty("updated", out var uEl) && uEl.GetBoolean();
-                string source = root.TryGetProperty("source", out var sEl) ? sEl.GetString() ?? "" : "";
-                string asset = root.TryGetProperty("asset", out var aEl) ? aEl.GetString() ?? DefaultAsset : DefaultAsset;
-                string path = root.TryGetProperty("path", out var pEl) ? pEl.GetString() ?? CachedImagePath : CachedImagePath;
-
-                if (!updated)
-                {
-                    return new KeyArtSyncResult { Updated = false, Source = source, Asset = asset };
-                }
-
-                var bmp = LoadBitmap(path);
-                return new KeyArtSyncResult
-                {
-                    Image = bmp,
-                    Updated = bmp != null,
-                    Source = source,
-                    Asset = asset,
-                };
-            }
-            catch
-            {
-                return null;
-            }
-            finally
-            {
-                if (ptr != IntPtr.Zero)
-                {
-                    try { NativeEngine.free_string(ptr); } catch { }
-                }
-            }
-        }, ct);
-    }
-
-    private static BitmapImage? LoadBitmap(string path, int decodeWidth = 1440)
-    {
+        IntPtr ptr = IntPtr.Zero;
         try
         {
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.DecodePixelWidth = decodeWidth;
-            bmp.UriSource = new Uri(path, UriKind.Absolute);
-            bmp.EndInit();
-            bmp.Freeze();
-            return bmp;
+            ptr = NativeEngine.sync_keyart(installPath ?? "", LoginSkin, "", 0, 0);
+            if (ptr == IntPtr.Zero) return null;
+            string? json = Marshal.PtrToStringUTF8(ptr);
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("ok", out var okEl) || !okEl.GetBoolean()) return null;
+            string path = doc.RootElement.TryGetProperty("path", out var pEl) ? pEl.GetString() ?? LoginPath : LoginPath;
+            return Decode(path, 512);
+        }
+        catch { return null; }
+        finally { if (ptr != IntPtr.Zero) { try { NativeEngine.free_string(ptr); } catch { } } }
+    });
+
+    public static Task<Bitmap?> SyncHeroAsync(string installPath) => Task.Run<Bitmap?>(() =>
+    {
+        IntPtr ptr = IntPtr.Zero;
+        try
+        {
+            ptr = NativeEngine.sync_keyart(installPath ?? "", DefaultAsset, DefaultContainer, 0, 0);
+            if (ptr == IntPtr.Zero) return null;
+            string? json = Marshal.PtrToStringUTF8(ptr);
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("ok", out var okEl) || !okEl.GetBoolean()) return null;
+            string path = doc.RootElement.TryGetProperty("path", out var pEl) ? pEl.GetString() ?? CachePath : CachePath;
+            return DecodeFull(path);
+        }
+        catch { return null; }
+        finally { if (ptr != IntPtr.Zero) { try { NativeEngine.free_string(ptr); } catch { } } }
+    });
+
+    private static Bitmap? DecodeFull(string path)
+    {
+        if (!File.Exists(path)) return null;
+        try
+        {
+            byte[] bytes = File.ReadAllBytes(path);
+            using var ms = new MemoryStream(bytes);
+            return new Bitmap(ms);
+        }
+        catch { return null; }
+    }
+
+    private static Bitmap? Decode(string path, int width)
+    {
+        if (!File.Exists(path)) return null;
+        try
+        {
+            byte[] bytes = File.ReadAllBytes(path);
+            using var ms = new MemoryStream(bytes);
+            return Bitmap.DecodeToWidth(ms, width);
         }
         catch { return null; }
     }

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -21,7 +21,7 @@ use crate::manifest::{
 };
 use crate::util::{
     atomic_write_json, emit, file_mtime_ns, fmt_bytes, http_client, is_cancelled, log,
-    now_timestamp_str, phase, safe_join, sha1_file, state_dir,
+    now_timestamp, phase, safe_join, sha1_file, state_dir,
 };
 
 const CHUNK_MAGIC: u32 = 0xB1FE_3AA2;
@@ -46,7 +46,6 @@ fn parse_chunk_buffer(raw: &[u8]) -> Result<Vec<u8>, String> {
     let header_size = u32::from_le_bytes(b4) as u64;
     cur.read_exact(&mut b4).map_err(|e| e.to_string())?;
     let _compressed_size = u32::from_le_bytes(b4);
-    // skip guid (16) + hash (8)
     cur.seek(SeekFrom::Current(24)).map_err(|e| e.to_string())?;
     let mut b1 = [0u8; 1];
     cur.read_exact(&mut b1).map_err(|e| e.to_string())?;
@@ -125,14 +124,14 @@ pub fn fetch_chunk(chunk_meta: &ChunkInfo, bases: &[String]) -> Result<Vec<u8>, 
     ))
 }
 
-pub fn download_file_chunks(
+fn assemble_file(
     fm: &FileManifest,
     manifest: &Manifest,
     bases: &[String],
     target: &Path,
-    workers: usize,
+    pool: &rayon::ThreadPool,
     on_bytes: Arc<dyn Fn(u64) + Send + Sync>,
-) -> Result<(), String> {
+) -> Result<PathBuf, String> {
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("mkdir failed: {e}"))?;
     }
@@ -182,11 +181,6 @@ pub fn download_file_chunks(
                 .map_err(|e| format!("Reopen temp file failed: {e}"))?,
         );
 
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(workers.clamp(1, 32))
-            .build()
-            .map_err(|e| format!("ThreadPool error: {e}"))?;
-
         pool.install(|| {
             jobs.par_iter()
                 .try_for_each(|(meta, parts)| -> Result<(), String> {
@@ -227,27 +221,46 @@ pub fn download_file_chunks(
         let _ = fs::remove_file(&tmp);
         return Err(e);
     }
+    Ok(tmp)
+}
 
-    let sz = fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0);
+fn finish_file(tmp: &Path, target: &Path, fm: &FileManifest) -> Result<(), String> {
+    let sz = fs::metadata(tmp).map(|m| m.len()).unwrap_or(0);
     if sz != fm.file_size {
-        let _ = fs::remove_file(&tmp);
+        let _ = fs::remove_file(tmp);
         return Err(format!("Assembled file size mismatch: {}", fm.filename));
     }
-    match sha1_file(&tmp) {
+    match sha1_file(tmp) {
         Ok(h) if h == fm.hash_hex => {}
         Ok(_) => {
-            let _ = fs::remove_file(&tmp);
+            let _ = fs::remove_file(tmp);
             return Err(format!("Assembled file SHA1 mismatch: {}", fm.filename));
         }
         Err(e) => {
-            let _ = fs::remove_file(&tmp);
+            let _ = fs::remove_file(tmp);
             return Err(e.to_string());
         }
     }
     if target.exists() {
         let _ = fs::remove_file(target);
     }
-    fs::rename(&tmp, target).map_err(|e| format!("Replace failed ({}): {e}", fm.filename))
+    fs::rename(tmp, target).map_err(|e| format!("Replace failed ({}): {e}", fm.filename))
+}
+
+pub fn download_file_chunks(
+    fm: &FileManifest,
+    manifest: &Manifest,
+    bases: &[String],
+    target: &Path,
+    workers: usize,
+    on_bytes: Arc<dyn Fn(u64) + Send + Sync>,
+) -> Result<(), String> {
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(workers.clamp(1, 32))
+        .build()
+        .map_err(|e| format!("ThreadPool error: {e}"))?;
+    let tmp = assemble_file(fm, manifest, bases, target, &pool, on_bytes)?;
+    finish_file(&tmp, target, fm)
 }
 
 pub fn delete_extras(
@@ -376,6 +389,17 @@ pub fn run_update(plan: &mut Plan, opts: &UpdateOptions<'_>) -> Result<(), Strin
         let total_w: u64 = items.iter().map(|f| f.file_size).sum();
         let done_w = Arc::new(AtomicU64::new(0));
         let mut f_done = 0usize;
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(workers.clamp(1, 32))
+            .build()
+            .map_err(|e| format!("ThreadPool error: {e}"))?;
+        type HashJob = (
+            usize,
+            FileManifest,
+            PathBuf,
+            thread::JoinHandle<Result<(), String>>,
+        );
+        let mut hashing: Option<HashJob> = None;
         let last_emit = Arc::new(std::sync::Mutex::new((
             Instant::now() - Duration::from_secs(1),
             0u64,
@@ -428,6 +452,9 @@ pub fn run_update(plan: &mut Plan, opts: &UpdateOptions<'_>) -> Result<(), Strin
 
         for (i, fm) in items.iter().enumerate() {
             if is_cancelled() {
+                if let Some((_, _, _, handle)) = hashing.take() {
+                    let _ = handle.join();
+                }
                 flush_job(job_ref, dirty_ref, last_ref, true);
                 return Err("__CANCELLED__".to_string());
             }
@@ -475,20 +502,79 @@ pub fn run_update(plan: &mut Plan, opts: &UpdateOptions<'_>) -> Result<(), Strin
                 }
             });
 
-            if let Err(e) = download_file_chunks(fm, manifest, bases, &target, workers, cb) {
+            let tmp = match assemble_file(fm, manifest, bases, &target, &pool, cb) {
+                Ok(tmp) => tmp,
+                Err(e) => {
+                    if let Some((_, _, _, handle)) = hashing.take() {
+                        let _ = handle.join();
+                    }
+                    flush_job(job_ref, dirty_ref, last_ref, true);
+                    return Err(e);
+                }
+            };
+
+            if let Some((pi, prev, prev_target, handle)) = hashing.take() {
+                let hashed = match handle.join() {
+                    Ok(r) => r,
+                    Err(_) => Err("SHA1 worker failed".to_string()),
+                };
+                if let Err(e) = hashed {
+                    let _ = fs::remove_file(&tmp);
+                    flush_job(job_ref, dirty_ref, last_ref, true);
+                    return Err(e);
+                }
+                let mt = fs::metadata(&prev_target)
+                    .map(|m| file_mtime_ns(&m))
+                    .unwrap_or(0);
+                f_done += 1;
+                job_ref.done.insert(
+                    prev.filename.clone(),
+                    FileStateEntry {
+                        sha1: prev.hash_hex.clone(),
+                        size: prev.file_size,
+                        mtime_ns: Some(mt),
+                    },
+                );
+                *dirty_ref += 1;
+                flush_job(job_ref, dirty_ref, last_ref, false);
+                emit_progress(done_w.load(Ordering::Relaxed), f_done, true);
+                emit(json!({
+                    "type": "file_done",
+                    "file": prev.filename,
+                    "index": pi + 1,
+                    "total": total_f,
+                }));
+            }
+
+            let hash_tmp = tmp.clone();
+            let hash_target = target.clone();
+            let hash_fm = fm.clone();
+            hashing = Some((
+                i,
+                fm.clone(),
+                target,
+                thread::spawn(move || finish_file(&hash_tmp, &hash_target, &hash_fm)),
+            ));
+        }
+
+        if let Some((pi, prev, prev_target, handle)) = hashing.take() {
+            let hashed = match handle.join() {
+                Ok(r) => r,
+                Err(_) => Err("SHA1 worker failed".to_string()),
+            };
+            if let Err(e) = hashed {
                 flush_job(job_ref, dirty_ref, last_ref, true);
                 return Err(e);
             }
-
-            let mt = fs::metadata(&target)
+            let mt = fs::metadata(&prev_target)
                 .map(|m| file_mtime_ns(&m))
                 .unwrap_or(0);
             f_done += 1;
             job_ref.done.insert(
-                fm.filename.clone(),
+                prev.filename.clone(),
                 FileStateEntry {
-                    sha1: fm.hash_hex.clone(),
-                    size: fm.file_size,
+                    sha1: prev.hash_hex.clone(),
+                    size: prev.file_size,
                     mtime_ns: Some(mt),
                 },
             );
@@ -497,8 +583,8 @@ pub fn run_update(plan: &mut Plan, opts: &UpdateOptions<'_>) -> Result<(), Strin
             emit_progress(done_w.load(Ordering::Relaxed), f_done, true);
             emit(json!({
                 "type": "file_done",
-                "file": fm.filename,
-                "index": i + 1,
+                "file": prev.filename,
+                "index": pi + 1,
                 "total": total_f,
             }));
         }
@@ -506,7 +592,6 @@ pub fn run_update(plan: &mut Plan, opts: &UpdateOptions<'_>) -> Result<(), Strin
         Ok((total_f, total_w))
     };
 
-    // Phase 1: Download missing/mismatched immediately
     let mut total_files = 0usize;
     let mut total_work = 0u64;
     if !plan.need.is_empty() {
@@ -523,7 +608,6 @@ pub fn run_update(plan: &mut Plan, opts: &UpdateOptions<'_>) -> Result<(), Strin
         total_work += dw;
     }
 
-    // Phase 2: Verify only untrusted existing files
     let mut bad: Vec<FileManifest> = Vec::new();
     if !plan.candidates.is_empty() {
         let v_total = plan.candidate_bytes;
@@ -691,7 +775,7 @@ pub fn run_update(plan: &mut Plan, opts: &UpdateOptions<'_>) -> Result<(), Strin
         "manifest_sha": manifest_id,
         "tags": tags,
         "files": new_files,
-        "installed_at": now_timestamp_str(),
+        "installed_at": now_timestamp(),
     });
     let _ = atomic_write_json(&state_dir(install_dir).join("state.json"), &state);
 

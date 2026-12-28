@@ -1,0 +1,118 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="FNUpdater.LoginWindow"
+        Title="Sign In - Epic Games"
+        Width="780" Height="476"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        SystemDecorations="None"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Foreground="{StaticResource TextBodyBrush}"
+        FontFamily="{StaticResource UiFont}"
+        KeyDown="Window_KeyDown">
+    <Window.Styles>
+        <Style Selector="Arc.spin-ring">
+            <Style.Animations>
+                <Animation Duration="0:0:0.9" IterationCount="INFINITE">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="RotateTransform.Angle" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="RotateTransform.Angle" Value="360" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </Window.Styles>
+    <Border Margin="16" Background="{StaticResource ModalBgBrush}"
+            BorderBrush="{StaticResource BorderDarkBrush}"
+            BorderThickness="1" CornerRadius="12" ClipToBounds="True"
+            BoxShadow="0 4 22 0 #99000000">
+        <Grid ColumnDefinitions="45*,55*">
+            <Border Grid.Column="0" CornerRadius="11,0,0,11" Background="#121212"
+                    ClipToBounds="True" PointerPressed="Drag_PointerPressed">
+                <Grid>
+                    <Border CornerRadius="11,0,0,11">
+                        <Border.Background>
+                            <RadialGradientBrush Center="50%,45%" GradientOrigin="50%,45%" RadiusX="75%" RadiusY="75%">
+                                <GradientStop Color="#1F242B" Offset="0" />
+                                <GradientStop Color="#121212" Offset="1" />
+                            </RadialGradientBrush>
+                        </Border.Background>
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <Image Source="avares://FNUpdater/Assets/logo.png" Width="44" Height="44"
+                                   RenderOptions.BitmapInterpolationMode="HighQuality" Opacity="0.9" />
+                            <TextBlock Text="FNUpdater" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="#D4D4D8" HorizontalAlignment="Center" Margin="0,12,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="ArtLayer" CornerRadius="11,0,0,11" Opacity="0" />
+                </Grid>
+            </Border>
+
+            <Grid Grid.Column="1" RowDefinitions="46,*,Auto">
+                <Grid Grid.Row="0" Background="Transparent" PointerPressed="Drag_PointerPressed">
+                    <Button Classes="modal-close"
+                            HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Margin="0,8,14,0" ToolTip.Tip="Close (Esc)" Click="BtnCancel_Click" />
+                </Grid>
+
+                <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="32,0,32,0">
+                    <TextBlock Text="Sign in" FontSize="22" FontWeight="SemiBold"
+                               Foreground="#F3F3F5" Margin="0,0,0,6" />
+                    <TextBlock Text="Confirm sign-in in your browser to continue."
+                               FontSize="12.5" Foreground="{StaticResource TextMutedBrush}"
+                               TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,18" />
+
+                    <Border Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="1"
+                            CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Activation link" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,4" />
+                            <TextBlock x:Name="TxtUrl" Text="Requesting link from Epic..."
+                                       FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                       Foreground="White" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+
+                    <Grid ColumnDefinitions="*,8,Auto" Margin="0,0,0,16">
+                        <Button x:Name="BtnOpenBrowser" Grid.Column="0" Content="Open in Browser"
+                                Classes="flat-save" Height="36" HorizontalAlignment="Stretch"
+                                IsEnabled="False" Click="BtnOpenBrowser_Click" />
+                        <Button x:Name="BtnCopyLink" Grid.Column="2" Content="Copy Link"
+                                Classes="flat-secondary" Height="36" Padding="16,0"
+                                IsEnabled="False" Click="BtnCopyLink_Click" />
+                    </Grid>
+
+                    <StackPanel x:Name="StatusRow" Orientation="Horizontal" Margin="0,0,0,8">
+                        <Arc x:Name="WaitRing" Classes="spin-ring" Width="18" Height="18"
+                             StartAngle="0" SweepAngle="260"
+                             Stroke="{StaticResource CtaPrimaryBrush}" StrokeThickness="2.2"
+                             StrokeLineCap="Round" Margin="0,0,10,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="TxtStatus" Text="Waiting for browser confirmation..."
+                                   FontSize="12" Foreground="{StaticResource TextBodyBrush}"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="310" />
+                    </StackPanel>
+
+                    <Border x:Name="ErrorBox" IsVisible="False"
+                            Background="#28E25555" BorderBrush="#66E25555" BorderThickness="1"
+                            CornerRadius="8" Padding="12,9" Margin="0,0,0,8">
+                        <TextBlock x:Name="TxtError" Text="" FontSize="11.5" Foreground="#FFD4D0"
+                                   TextWrapping="Wrap" LineHeight="16" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Row="2" Orientation="Horizontal"
+                            HorizontalAlignment="Right" Margin="32,12,24,20">
+                    <Button x:Name="BtnCancel" Content="Cancel" Classes="flat-secondary"
+                            Height="36" MinWidth="92" Click="BtnCancel_Click" />
+                    <Button x:Name="BtnRetry" Content="Try Again" Classes="flat-save"
+                            Height="36" MinWidth="104" Margin="10,0,0,0" IsVisible="False"
+                            Click="BtnRetry_Click" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

@@ -6,8 +6,6 @@ use serde_json::json;
 
 use crate::util::{emit, fmt_bytes, is_cancelled, log, phase};
 
-/// Folders that identify a real Fortnite installation. At least one must exist
-/// before an uninstall is allowed to delete anything.
 const INSTALL_MARKERS: &[&str] = &[".fnupdater", ".egstore", "FortniteGame"];
 
 struct ScanTotals {
@@ -41,7 +39,6 @@ fn path_key(path: &Path) -> String {
         .to_ascii_lowercase()
 }
 
-/// True when `child` is the same path as `parent` or lives beneath it.
 fn is_same_or_inside(child: &Path, parent: &Path) -> bool {
     let c = path_key(child);
     let p = path_key(parent);
@@ -67,23 +64,55 @@ fn env_paths(keys: &[&str]) -> Vec<PathBuf> {
 }
 
 fn protected_targets() -> Vec<PathBuf> {
-    let mut dirs = env_paths(&["ProgramFiles", "ProgramFiles(x86)", "ProgramData"]);
-    if let Some(profile) = env_paths(&["USERPROFILE"]).into_iter().next() {
-        dirs.push(profile.clone());
-        for sub in [
-            "Desktop",
-            "Documents",
-            "Downloads",
-            "Pictures",
-            "Music",
-            "Videos",
-            "OneDrive",
-            "AppData",
+    let mut dirs = Vec::new();
+    #[cfg(windows)]
+    {
+        dirs.extend(env_paths(&[
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "ProgramData",
+        ]));
+        if let Some(profile) = env_paths(&["USERPROFILE"]).into_iter().next() {
+            dirs.push(profile.clone());
+            for sub in [
+                "Desktop",
+                "Documents",
+                "Downloads",
+                "Pictures",
+                "Music",
+                "Videos",
+                "OneDrive",
+                "AppData",
+            ] {
+                dirs.push(profile.join(sub));
+            }
+        }
+        dirs.extend(env_paths(&["APPDATA", "LOCALAPPDATA", "PUBLIC"]));
+    }
+    #[cfg(unix)]
+    {
+        for sys in [
+            "/", "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/opt", "/proc", "/root",
+            "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/var", "/home",
         ] {
-            dirs.push(profile.join(sub));
+            dirs.push(PathBuf::from(sys));
+        }
+        if let Some(home) = env_paths(&["HOME"]).into_iter().next() {
+            dirs.push(home.clone());
+            for sub in [
+                "Desktop",
+                "Documents",
+                "Downloads",
+                "Pictures",
+                "Music",
+                "Videos",
+                ".config",
+                ".local",
+            ] {
+                dirs.push(home.join(sub));
+            }
         }
     }
-    dirs.extend(env_paths(&["APPDATA", "LOCALAPPDATA", "PUBLIC"]));
     dirs
 }
 
@@ -96,12 +125,32 @@ fn validate_target(target: &Path) -> Result<(), String> {
         return Err("Uninstall blocked. This folder is a drive root.".to_string());
     }
 
+    #[cfg(windows)]
     for win in env_paths(&["WINDIR", "SystemRoot"]) {
         if is_same_or_inside(target, &win) {
             return Err(format!(
                 "Uninstall blocked. This folder is inside the Windows system folder:\n{}",
                 target.display()
             ));
+        }
+    }
+
+    #[cfg(unix)]
+    {
+        let in_run_media = is_same_or_inside(target, Path::new("/run/media"));
+        for sys in [
+            "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/opt", "/proc", "/root", "/run",
+            "/sbin", "/srv", "/sys", "/tmp", "/usr", "/var",
+        ] {
+            if sys == "/run" && in_run_media {
+                continue;
+            }
+            if is_same_or_inside(target, Path::new(sys)) {
+                return Err(format!(
+                    "Uninstall blocked. This folder is inside a system folder:\n{}",
+                    target.display()
+                ));
+            }
         }
     }
 
@@ -116,11 +165,11 @@ fn validate_target(target: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn has_install_markers(dir: &Path) -> bool {
+fn has_markers(dir: &Path) -> bool {
     INSTALL_MARKERS.iter().any(|name| dir.join(name).is_dir())
 }
 
-fn is_install_marker_entry(path: &Path) -> bool {
+fn is_marker(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .map(|name| {
@@ -132,9 +181,6 @@ fn is_install_marker_entry(path: &Path) -> bool {
 }
 
 fn is_link_like(meta: &fs::Metadata) -> bool {
-    if meta.file_type().is_symlink() {
-        return true;
-    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -143,7 +189,7 @@ fn is_link_like(meta: &fs::Metadata) -> bool {
             return true;
         }
     }
-    false
+    meta.file_type().is_symlink()
 }
 
 fn scan_tree(root: &Path) -> ScanTotals {
@@ -165,7 +211,6 @@ fn scan_tree(root: &Path) -> ScanTotals {
                 continue;
             };
             if is_link_like(&meta) {
-                // Links, junctions and reparse points are removed as entries, never followed.
                 totals.files += 1;
             } else if meta.is_dir() {
                 stack.push(path);
@@ -183,7 +228,7 @@ fn remove_link(path: &Path) -> std::io::Result<()> {
 }
 
 #[allow(clippy::permissions_set_readonly_false)]
-fn clear_readonly_if_needed(path: &Path) -> bool {
+fn clear_readonly(path: &Path) -> bool {
     if let Ok(meta) = fs::symlink_metadata(path) {
         let mut perms = meta.permissions();
         if perms.readonly() {
@@ -199,7 +244,7 @@ fn remove_file_force(path: &Path) -> std::io::Result<()> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(first) => {
-            if clear_readonly_if_needed(path) {
+            if clear_readonly(path) {
                 return fs::remove_file(path);
             }
             Err(first)
@@ -211,7 +256,7 @@ fn remove_dir_force(path: &Path) -> std::io::Result<()> {
     match fs::remove_dir(path) {
         Ok(()) => Ok(()),
         Err(first) => {
-            if clear_readonly_if_needed(path) {
+            if clear_readonly(path) {
                 return fs::remove_dir(path);
             }
             Err(first)
@@ -295,9 +340,7 @@ fn remove_tree(root: &Path, totals: &ScanTotals) -> RemoveOutcome {
                     }
                     files_done += 1;
                 } else if meta.is_dir() {
-                    // Keep the install-marker folders until the very end so a
-                    // cancelled or partially failed uninstall can be resumed.
-                    if dir == root && is_install_marker_entry(&path) {
+                    if dir == root && is_marker(&path) {
                         deferred_markers.push(path);
                     } else {
                         stack.push(path);
@@ -332,9 +375,6 @@ fn remove_tree(root: &Path, totals: &ScanTotals) -> RemoveOutcome {
 
     outcome.cancelled = cancelled;
     if !cancelled {
-        // Remove directories bottom-up so emptied trees disappear cleanly.
-        // On cancel the folders (including install markers) stay in place so
-        // the uninstall can be resumed later.
         for dir in dirs.into_iter().rev() {
             let _ = remove_dir_force(&dir);
         }
@@ -367,7 +407,7 @@ pub fn uninstall(install_dir: &Path) -> Result<(), String> {
     let display_path = simplify_path(&resolved);
 
     validate_target(&display_path)?;
-    if !has_install_markers(&resolved) {
+    if !has_markers(&resolved) {
         return Err(format!(
             "This folder does not look like a Fortnite installation:\n{}\n\nNothing was deleted. Expected FortniteGame, .egstore, or .fnupdater inside it.",
             display_path.display()

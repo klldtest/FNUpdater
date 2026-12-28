@@ -1,5 +1,4 @@
 using System.Net.NetworkInformation;
-using Microsoft.Win32;
 
 namespace FNUpdater;
 
@@ -11,14 +10,14 @@ internal static class NetworkGuard
         "http_proxy", "https_proxy", "all_proxy",
     ];
 
-    private static readonly string[] ExcludedAdapterKeywords =
+    private static readonly string[] IgnoredAdapters =
     [
         "hyper-v", "wsl", "docker", "vmware", "virtualbox",
         "bluetooth", "loopback", "teredo", "isatap",
         "radmin", "hamachi",
     ];
 
-    private static readonly string[] VpnAdapterKeywords =
+    private static readonly string[] VpnAdapters =
     [
         "wireguard", "wintun", "openvpn", "tap-windows", "tap-protonvpn",
         "protonvpn", "nordlynx", "nordvpn", "mullvad", "expressvpn",
@@ -29,16 +28,7 @@ internal static class NetworkGuard
         "tun2socks", "sstp", "l2tp", "ikev2",
     ];
 
-    public static string? GetBlockReason()
-    {
-        string? proxyReason = DetectProxy();
-        if (proxyReason != null) return proxyReason;
-
-        string? vpnReason = DetectVpnAdapter();
-        if (vpnReason != null) return vpnReason;
-
-        return null;
-    }
+    public static string? GetBlockReason() => DetectProxy() ?? DetectVpn();
 
     private static string? DetectProxy()
     {
@@ -48,27 +38,10 @@ internal static class NetworkGuard
             if (!string.IsNullOrWhiteSpace(val))
                 return $"Proxy environment variable detected ({name}). Disable it to run FNUpdater.";
         }
-
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Internet Settings",
-                writable: false);
-            if (key != null)
-            {
-                if (key.GetValue("ProxyEnable") is int enabled && enabled == 1)
-                    return "Windows system proxy is enabled. Disable it in Windows Settings to run FNUpdater.";
-
-                if (key.GetValue("AutoConfigURL") is string pac && !string.IsNullOrWhiteSpace(pac))
-                    return "Windows proxy auto-config (PAC) is enabled. Disable it in Windows Settings to run FNUpdater.";
-            }
-        }
-        catch { }
-
         return null;
     }
 
-    private static string? DetectVpnAdapter()
+    private static string? DetectVpn()
     {
         try
         {
@@ -76,20 +49,16 @@ internal static class NetworkGuard
             {
                 if (nic.OperationalStatus != OperationalStatus.Up)
                     continue;
-
                 string label = $"{nic.Name} {nic.Description}".ToLowerInvariant();
-                if (ExcludedAdapterKeywords.Any(k => label.Contains(k, StringComparison.Ordinal)))
+                if (IgnoredAdapters.Any(k => label.Contains(k, StringComparison.Ordinal)))
                     continue;
-
                 if (nic.NetworkInterfaceType is NetworkInterfaceType.Ppp or NetworkInterfaceType.Tunnel)
                     return $"Active VPN/tunnel connection detected ({nic.Name}). Disconnect it to run FNUpdater.";
-
-                if (VpnAdapterKeywords.Any(k => label.Contains(k, StringComparison.Ordinal)))
+                if (VpnAdapters.Any(k => label.Contains(k, StringComparison.Ordinal)))
                     return $"Active VPN adapter detected ({nic.Name}). Disconnect it to run FNUpdater.";
             }
         }
         catch { }
-
         return null;
     }
 }
